@@ -23,7 +23,9 @@ export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) 
       <div className="belegdaten-grid">
         <Lieferant f={f} data={data} />
         <Field label="Rechnungsnummer" className="bd-nummer">
-          {(control) => <input {...control} value={invoiceNumber} onChange={(e) => touch(setInvoiceNumber)(e.target.value)} />}
+          {(control) => (
+            <input {...control} value={invoiceNumber} spellCheck={false} autoCapitalize="off" onChange={(e) => touch(setInvoiceNumber)(e.target.value)} />
+          )}
         </Field>
         <Field label="Belegdatum" className="bd-datum">
           {(control) => <input {...control} type="date" value={documentDate} onChange={(e) => touch(setDocumentDate)(e.target.value)} />}

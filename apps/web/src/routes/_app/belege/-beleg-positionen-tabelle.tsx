@@ -30,7 +30,7 @@ const BASEN: { value: Basis; label: string; name: string }[] = [
 export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) {
   const { fieldsDisabled, reverseCharge, basis, chooseBasis, category, readOnly } = f;
   return (
-    <fieldset className="card positionen-karte" disabled={fieldsDisabled} style={{ margin: 0 }}>
+    <fieldset className="card positionen-karte" disabled={fieldsDisabled}>
       <legend className="card-legend">
         <span>Positionen</span>
         {/* Bei § 13b und Erwerb zahlt man netto, dann gibt es nichts umzuschalten */}
@@ -47,27 +47,26 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
       {f.locked && !data.cancellation && data.cancellationIssues.length === 0 && (
         // Ein gebuchter Beleg ist gesperrt; statt die Felder stillschweigend zu sperren, sagt die Seite warum (#1112). Nur, wenn
         // er sich stornieren lässt: Bei einem Anlagegut oder einem übernommenen Beleg nennt die Seite den Grund
-        <p className="small muted" style={{ margin: 0 }}>
-          Gebucht: Positionen ändern geht vor dem Buchen. Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern.
-        </p>
+        <p className="small muted">Gebucht: Positionen ändern geht vor dem Buchen. Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern.</p>
       )}
       <PositionsListe f={f} data={data} />
       {!readOnly && (
         <div className="positionen-hinzufuegen">
           <button
             type="button"
-            className="btn btn-dashed"
+            className="btn btn-dashed positionen-neu"
             onClick={() => positionHinzufuegen(f)}
             aria-describedby={nurEineKategorie(f) ? "nur-eine-kategorie" : undefined}
           >
             <Icon name="plus" size={16} />
             Position hinzufügen
           </button>
-          {nurEineKategorie(f) && (
-            <span id="nur-eine-kategorie" className="small muted">
-              Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht.
-            </span>
-          )}
+          <span className="small muted">
+            {nurEineKategorie(f) && (
+              <span id="nur-eine-kategorie">Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht. </span>
+            )}
+            Gutschriften mit Minus eingeben.
+          </span>
         </div>
       )}
       {category === "anlage" && <AnlageFelder f={f} data={data} />}
@@ -99,6 +98,26 @@ function positionDarunter(f: DocumentFormState, key: number) {
   document.querySelector<HTMLInputElement>(`[data-position="${neu.key}"] .position-kategorie input`)?.focus();
 }
 
+/**
+ * Nach dem Entfernen bleibt der Fokus in der Liste (WCAG 2.4.3): am Mülleimer der nächsten Position, sonst der vorigen;
+ * steht nur noch eine da, in ihrer Kategorie; sonst an „Position hinzufügen“
+ */
+function entfernenUndFokus(f: DocumentFormState, weg: (p: PositionState) => boolean) {
+  const vorher = f.positionen;
+  const index = vorher.findIndex(weg);
+  const bleiben = vorher.filter((p) => !weg(p));
+  const betrieblich = bleiben.filter((p) => !istAnteil(p));
+  const ziel = betrieblich.find((p) => vorher.indexOf(p) > index) ?? betrieblich.findLast((p) => vorher.indexOf(p) < index);
+  flushSync(() => f.setPositionen(bleiben));
+  f.setDirty(true);
+  const zeile = ziel ? document.querySelector(`[data-position="${ziel.key}"]`) : null;
+  const knopf =
+    zeile?.querySelector<HTMLElement>(".position-aktionen .btn-danger") ??
+    zeile?.querySelector<HTMLElement>(".position-kategorie input") ??
+    document.querySelector<HTMLElement>(".positionen-neu");
+  knopf?.focus();
+}
+
 /** Ein Privatanteil gehört zum Block der Position davor */
 const anteilFolgt = (list: PositionState[], i: number) => istAnteil(list[i]!);
 
@@ -118,15 +137,15 @@ function PositionsListe({ f, data }: { f: DocumentFormState; data: Detail }) {
   return (
     <div className={mitGriff ? "positionen mit-griff" : "positionen"}>
       <div className="position-row head" aria-hidden="true">
-        <div />
-        <div>Kategorie</div>
-        <div>Beschreibung</div>
-        <div className="num">
+        <div className="position-griff" />
+        <div className="position-kategorie">Kategorie</div>
+        <div className="position-text">Beschreibung</div>
+        <div className="position-betrag num">
           {reverseCharge || basis === "netto" ? "Netto" : "Brutto"}
-          {f.foreign ? ` ${f.currencyCode}` : ""}
+          {f.foreign ? `\u00a0${f.currencyCode}` : ""}
         </div>
-        <div>Satz</div>
-        <div />
+        <div className="position-satz">Satz</div>
+        <div className="position-aktionen" />
       </div>
       <SortableList list={list}>
         {list.blocks.map((block) => (
@@ -171,11 +190,8 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
   // Höchstens ein eigener Satz je Beleg (#696): Trägt eine andere Position schon einen, steht er zur Wahl, ein neuer nicht
   const eigeneSaetze = [...new Set(positionen.filter((x) => x.key !== p.key && isCustomRate(x.taxRate, taxRateDate(f))).map((x) => x.taxRate))];
   const betragName = `${reverseCharge || basis === "netto" ? "Netto" : "Brutto"} Position ${nummer}${foreign ? ` in ${currencyCode}` : " in Euro"}`;
-  const entfernen = () => {
-    // Mit der Position geht ihr Privatanteil
-    setPositionen((prev) => prev.filter((x) => x.key !== p.key && x.parentKey !== p.key));
-    setDirty(true);
-  };
+  // Mit der Position geht ihr Privatanteil
+  const entfernen = () => entfernenUndFokus(f, (x) => x.key === p.key || x.parentKey === p.key);
   return (
     <>
       <div className="position-row" data-position={p.key}>
@@ -194,6 +210,9 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
           />
         </div>
         <input
+          className="zeilen-feld position-text"
+          name={`beschreibung-${p.key}`}
+          autoComplete="off"
           aria-label={`Beschreibung Position ${nummer}`}
           value={p.description}
           maxLength={200}
@@ -202,7 +221,7 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
         />
         <input
           id={betrag.id}
-          className="num"
+          className="zeilen-feld num position-betrag"
           inputMode="decimal"
           aria-label={betragName}
           value={p.betrag}
@@ -211,7 +230,7 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
           {...betrag.attribute}
         />
         <TaxRateField
-          label={<span className="visually-hidden">Satz Position {nummer}</span>}
+          label={`Satz Position ${nummer}`}
           className="position-satz"
           value={p.taxRate}
           date={taxRateDate(f)}
@@ -244,7 +263,6 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
         category={p.category}
         value={p.ownAccountId}
         onChange={(id) => updatePosition(p.key, { ownAccountId: id })}
-        style={{ marginLeft: "var(--position-einzug)" }}
       />
       {(kategorie.meldung || betrag.meldung) && (
         <div className="position-meldungen">
@@ -267,29 +285,26 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
  * mit der Unterzeile „davon privat“ (PR 3, #2274)
  */
 function AnteilZeile({ f, p, nummer }: { f: DocumentFormState; p: PositionState; nummer: number }) {
-  const { setPositionen, setDirty, readOnly } = f;
+  const { readOnly } = f;
   return (
     <div className="position-row position-anteil" data-position={p.key}>
-      <div />
-      <div className="position-anteil-name">davon privat</div>
-      <div className="small muted">{p.description}</div>
-      <div className="num">{p.betrag}</div>
-      <div className="small muted">{formatTaxRate(p.taxRate)}</div>
-      {readOnly ? (
-        <span className="btn-icon" aria-hidden="true" />
-      ) : (
-        <button
-          type="button"
-          className="btn btn-ghost btn-icon btn-danger"
-          aria-label={`Privatanteil Position ${nummer} entfernen`}
-          onClick={() => {
-            setPositionen((prev) => prev.filter((x) => x.key !== p.key));
-            setDirty(true);
-          }}
-        >
-          <Icon name="close" size={16} />
-        </button>
-      )}
+      <div className="position-griff" />
+      <div className="position-kategorie">davon privat</div>
+      <div className="position-text small muted">{p.description}</div>
+      <div className="position-betrag num">{p.betrag}</div>
+      <div className="position-satz small muted">{formatTaxRate(p.taxRate)}</div>
+      <div className="position-aktionen">
+        {!readOnly && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-icon btn-danger"
+            aria-label={`Privatanteil Position ${nummer} entfernen`}
+            onClick={() => entfernenUndFokus(f, (x) => x.key === p.key)}
+          >
+            <Icon name="trash" size={16} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

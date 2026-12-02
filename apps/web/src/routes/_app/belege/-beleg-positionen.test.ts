@@ -77,10 +77,21 @@ describe("Positionen des Belegformulars (#1975)", () => {
     expect(neuePosition([], 700)).toMatchObject({ category: "", taxRate: 700 });
   });
 
-  it("Rest als Position: der Rest als Betrag in der gewählten Basis", () => {
+  it("Rest als Position schließt die Lücke, mit und ohne Steuer laut Beleg", () => {
     const p = positionenAusDetail(gespeichert.slice(0, 1), false, "brutto");
-    expect(restPosition(p, 1900, 1_091, "brutto")).toMatchObject({ category: "telefon", betrag: "10,91", net: 917 });
-    expect(restPosition(p, 1900, 917, "netto")).toMatchObject({ betrag: "9,17", net: 917 });
+    const offen = () => false;
+    // Steuer folgt den Positionen: 10,91 € brutto, Netto und Steuer aufgeteilt
+    const brutto = restPosition(p, 1900, 1_091, "brutto", offen);
+    expect(brutto).toMatchObject({ category: "telefon", betrag: "10,91", net: 917 });
+    expect(restZumBeleg(saetzeDerPositionen([...p, brutto], {}, "brutto"), "45,90", false)).toBe(0);
+    expect(restPosition(p, 1900, 1_091, "netto", offen)).toMatchObject({ betrag: "9,17", net: 917 });
+    // Steuer laut Beleg steht fest: der ganze Rest ist Netto
+    const steuer = { 1900: "7,33" };
+    const vorher = restZumBeleg(saetzeDerPositionen(p, steuer, "brutto"), "45,90", false)!;
+    const fest = restPosition(p, 1900, vorher, "brutto", () => true);
+    expect(restZumBeleg(saetzeDerPositionen([...p, fest], steuer, "brutto"), "45,90", false)).toBe(0);
+    const festNetto = restPosition(wechsleBasis(p, "netto"), 1900, vorher, "netto", () => true);
+    expect(restZumBeleg(saetzeDerPositionen([...wechsleBasis(p, "netto"), festNetto], steuer, "netto"), "45,90", false)).toBe(0);
   });
 
   it("speichert ohne leere Zeilen, mit Verweis des Anteils auf den Platz seiner Position", () => {

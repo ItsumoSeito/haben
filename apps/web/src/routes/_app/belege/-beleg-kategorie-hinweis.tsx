@@ -13,15 +13,10 @@ export function KategorieHinweis({ f, data }: { f: DocumentFormState; data: Deta
   if (f.readOnly) return null;
   const ohne = f.positionen.filter((p) => !istAnteil(p) && p.category === "");
   // Ohne frühere Belege des Lieferanten ein Beispiel, solange eine Position noch keine Kategorie hat (#1253)
-  if (!hint)
-    return ohne.length > 0 ? (
-      <p className="small muted" style={{ margin: 0 }}>
-        {KATEGORIE_BEISPIEL}
-      </p>
-    ) : null;
+  if (!hint) return ohne.length > 0 ? <p className="small muted">{KATEGORIE_BEISPIEL}</p> : null;
   const label = data.categories.find((c) => c.value === hint.category)?.label ?? hint.category;
   return (
-    <p className="small muted" style={{ margin: 0 }}>
+    <p className="small muted">
       Bisher {hint.count === hint.total ? `${hint.count}×` : `${hint.count} von ${hint.total} Belegen`} als {label} gebucht, zuletzt am {formatDate(hint.last)}
       {ohne.length > 0 && (
         <>

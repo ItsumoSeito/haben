@@ -1,4 +1,5 @@
 import { averageRateLabel, formatDecimal, formatEuro, formatTaxRate, isCustomRate, parseEuro, type BasisPoints, type Cents } from "@haben/core";
+import { flushSync } from "react-dom";
 import { Icon } from "../../../components/Icon.tsx";
 import { VorsteuerAnteil, zeilenAnteil } from "../../../components/VorsteuerAnteil.tsx";
 import { averageRateConfirmed, pendingRates, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
@@ -13,7 +14,7 @@ import type { DocumentFormState } from "./-beleg-zustand.ts";
  */
 
 export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail }) {
-  const { saetze, readOnly } = f;
+  const { saetze } = f;
   return (
     <div className="beleg-summen">
       <table className="summen-tabelle">
@@ -38,17 +39,15 @@ export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail })
         </tbody>
       </table>
       {((saetze ?? []).some((s) => istAusgelesen(f, data, s.taxRate)) || istAusgelesen(f, data, "gesamt")) && (
-        <p className="small muted summen-legende">
+        <p id="summen-legende" className="small muted summen-legende">
           <span className="muster" aria-hidden="true" />
           Gestrichelt und getönt: so ausgelesen, mit dem Beleg vergleichen.
         </p>
       )}
-      <RestBox f={f} />
-      {!readOnly && (
-        <p className="small muted" style={{ margin: 0 }}>
-          Gutschriften mit Minus eingeben.
-        </p>
-      )}
+      {/* Ein Live-Bereich, der stehen bleibt: Ein neu eingefügter würde oft nicht angesagt */}
+      <div className="summen-ergebnis" role="status">
+        <RestBox f={f} />
+      </div>
       <AverageRateConfirmation f={f} issueText={data.issues.find((issue) => issue.feld === "averageTaxRateApplies")?.text} />
     </div>
   );
@@ -63,7 +62,11 @@ function istAusgelesen(f: DocumentFormState, data: Detail, feld: number | "gesam
   return wert !== null && wert !== undefined && text.trim() !== "" && parseEuro(text) === wert;
 }
 
-const betrag = (f: DocumentFormState, cents: Cents) => (f.foreign ? `${formatDecimal(cents)} ${f.currencyCode}` : formatEuro(cents));
+const betrag = (f: DocumentFormState, cents: Cents) => (f.foreign ? `${formatDecimal(cents)}\u00a0${f.currencyCode}` : formatEuro(cents));
+
+/** aria-describedby eines Felds „laut Beleg“: Fehler und, wenn ausgelesen, die Legende */
+const beschreibung = (fehler: string | undefined, ausgelesen: boolean) =>
+  [fehler, ausgelesen ? "summen-legende" : undefined].filter(Boolean).join(" ") || undefined;
 
 function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; satz: { taxRate: BasisPoints; net: Cents; tax: Cents; berechnet: Cents } }) {
   const { reverseCharge, steuerLautBeleg, setSteuerLautBeleg, setDirty, error } = f;
@@ -78,19 +81,23 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
       </tr>
       <tr>
         <th scope="row">{reverseCharge ? `USt ${rate}, von dir geschuldet` : `USt ${rate}`}</th>
-        <td className="num">{betrag(f, satz.berechnet)}</td>
+        {/* Die Steuer, die gebucht wird; steht laut Beleg eine andere, nennt der Hinweis die gerechnete */}
+        <td className="num">
+          {betrag(f, satz.tax)}
+          {satz.tax !== satz.berechnet && <div className="small muted">gerechnet {betrag(f, satz.berechnet)}</div>}
+        </td>
         {reverseCharge ? (
           <td />
         ) : (
           <td className="num">
             <input
-              className={istAusgelesen(f, data, satz.taxRate) ? "num summen-feld ausgelesen" : "num summen-feld"}
+              className={istAusgelesen(f, data, satz.taxRate) ? "zeilen-feld num summen-feld ausgelesen" : "zeilen-feld num summen-feld"}
               inputMode="decimal"
               aria-label={`Umsatzsteuer ${rate} laut Beleg`}
               value={steuerLautBeleg[satz.taxRate] ?? ""}
               placeholder={formatDecimal(satz.berechnet)}
               aria-invalid={fehler ? true : undefined}
-              aria-describedby={fehler ? `steuer-${satz.taxRate}-fehler` : undefined}
+              aria-describedby={beschreibung(fehler ? `steuer-${satz.taxRate}-fehler` : undefined, istAusgelesen(f, data, satz.taxRate))}
               onChange={(e) => {
                 setSteuerLautBeleg((prev) => ({ ...prev, [satz.taxRate]: e.target.value }));
                 setDirty(true);
@@ -125,13 +132,13 @@ function GesamtZeile({ f, data }: { f: DocumentFormState; data: Detail }) {
       </td>
       <td className="num">
         <input
-          className={istAusgelesen(f, data, "gesamt") ? "num summen-feld ausgelesen" : "num summen-feld"}
+          className={istAusgelesen(f, data, "gesamt") ? "zeilen-feld num summen-feld ausgelesen" : "zeilen-feld num summen-feld"}
           inputMode="decimal"
           aria-label={`Gesamt laut Beleg${foreign ? ` in ${f.currencyCode}` : " in Euro"}`}
           value={gesamt}
           placeholder="–"
           aria-invalid={fehler ? true : undefined}
-          aria-describedby={fehler ? "beleg-rest" : undefined}
+          aria-describedby={beschreibung(fehler ? "beleg-rest" : undefined, istAusgelesen(f, data, "gesamt"))}
           onChange={(e) => {
             setGesamt(e.target.value);
             setDirty(true);
@@ -148,14 +155,14 @@ function RestBox({ f }: { f: DocumentFormState }) {
   const fehler = error("gesamt");
   if (fehler) {
     return (
-      <p id="beleg-rest" className="field-error" style={{ margin: 0 }}>
+      <p id="beleg-rest" className="field-error">
         {fehler}
       </p>
     );
   }
   if (!gesamt.trim()) {
     return (
-      <div id="beleg-rest" className="banner banner-info" role="status">
+      <div id="beleg-rest" className="banner banner-info">
         <Icon name="info" size={16} />
         <span>Ohne Gesamt vom Beleg prüft Haben nichts nach.</span>
       </div>
@@ -164,14 +171,14 @@ function RestBox({ f }: { f: DocumentFormState }) {
   if (rest === null || saetze === null) return null;
   if (rest === 0) {
     return (
-      <div id="beleg-rest" className="banner banner-ok" role="status">
+      <div id="beleg-rest" className="banner banner-ok">
         <Icon name="check" size={16} />
         <span>Stimmt mit dem Beleg</span>
       </div>
     );
   }
   return (
-    <div id="beleg-rest" className="banner" role="status">
+    <div id="beleg-rest" className="banner">
       <Icon name="alert" size={16} />
       <span>
         <strong>{rest > 0 ? `${betrag(f, rest)} nicht verteilt` : `${betrag(f, -rest)} zu viel verteilt`}</strong>
@@ -183,8 +190,12 @@ function RestBox({ f }: { f: DocumentFormState }) {
           type="button"
           className="btn btn-sm"
           onClick={() => {
-            f.setPositionen((prev) => [...prev, restPosition(prev, 1900, rest, f.reverseCharge ? "netto" : f.basis)]);
+            const fest = (taxRate: number) => Boolean(f.reverseCharge) || Boolean(f.steuerLautBeleg[taxRate]?.trim());
+            const neu = restPosition(f.positionen, 1900, rest, f.reverseCharge ? "netto" : f.basis, fest);
+            flushSync(() => f.setPositionen((prev) => [...prev, neu]));
             f.setDirty(true);
+            // Der Knopf verschwindet mit dem Rest; der Fokus geht in den Betrag der neuen Position (WCAG 2.4.3)
+            document.getElementById(`position-betrag-${neu.key}`)?.focus();
           }}
         >
           Rest als Position

@@ -213,6 +213,8 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
     // Felder der Navigation (Farbe und Modus, Firmensuche) und ihr Fokusring; der Fokusring auch um den gewählten Punkt
     ["--nav-control-border", ["--nav"]],
     ["--brand", ["--nav", "--nav-active"]],
+    // Ausgelesene Werte „laut Beleg“ (#1975): gestrichelter Rahmen auf der Karte und auf der eigenen Tönung
+    ["--ausgelesen-line", ["--surface", "--ausgelesen-soft"]],
   ];
   for (const farbe of FARBEN)
     for (const dunkel of [false, true])
@@ -251,6 +253,7 @@ describe("Nicht-Text-Kontrast der Themes (WCAG 1.4.11)", () => {
     [".select-button", "border", "--control-border"],
     [".month-picker-trigger", "border", "--control-border"],
     [".kz-row input", "border", "--control-border"],
+    [".zeilen-feld", "border", "--control-border"],
     [".line-row input, .line-row select", "border", "--control-border"],
     [".line-row .line-detail", "border", "--control-border"],
     [".chip", "border", "--control-border"],

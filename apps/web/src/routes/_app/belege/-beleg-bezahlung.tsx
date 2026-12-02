@@ -32,10 +32,15 @@ export function Bezahlung({ f, data }: { f: DocumentFormState; data: Detail }) {
       {gross !== null && gross < 0 && payment === "bank" && (
         <div>
           <label className="checkbox">
-            <input type="checkbox" checked={erstattetBezahltes} onChange={(e) => touch(setErstattetBezahltes)(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={erstattetBezahltes}
+              aria-describedby="erstattet-hinweis"
+              onChange={(e) => touch(setErstattetBezahltes)(e.target.checked)}
+            />
             Erstattet bereits Bezahltes (Guthaben aus einer Jahresabrechnung, Bonus)
           </label>
-          <span className="small muted">
+          <span id="erstattet-hinweis" className="small muted">
             Dann mindert die Gutschrift die Vorsteuer erst, wenn das Geld zurückkommt oder verrechnet wird. Ohne Haken mindert sie die Vorsteuer im Belegmonat.
           </span>
           <details>

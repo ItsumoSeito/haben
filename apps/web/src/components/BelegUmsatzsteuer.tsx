@@ -45,13 +45,11 @@ export function BelegUmsatzsteuer({
   value,
   onChange,
   looksLikeReverseCharge,
-  disabled = false,
 }: {
   value: SelfAssessedTax | null;
   onChange: (value: SelfAssessedTax | null) => void;
   /** Lieferant mit USt-IdNr. aus einem anderen EU-Land und keine Steuer auf dem Beleg */
   looksLikeReverseCharge: boolean;
-  disabled?: boolean;
 }) {
   return (
     <div className="beleg-umsatzsteuer">
@@ -64,13 +62,7 @@ export function BelegUmsatzsteuer({
         }
       >
         {(control) => (
-          <Select
-            {...control}
-            value={value ?? ""}
-            options={UMSATZSTEUER_OPTIONEN}
-            disabled={disabled}
-            onChange={(next) => onChange((next || null) as SelfAssessedTax | null)}
-          />
+          <Select {...control} value={value ?? ""} options={UMSATZSTEUER_OPTIONEN} onChange={(next) => onChange((next || null) as SelfAssessedTax | null)} />
         )}
       </Field>
       {value && (

@@ -160,6 +160,9 @@ export function Leistung({ f }: { f: DocumentFormState }) {
       <legend className="field-label">Leistung</legend>
       <div className="beleg-leistung-felder">
         <input type="date" aria-label="Leistung von" value={serviceFrom} onChange={(e) => touch(setServiceFrom)(e.target.value)} />
+        <span className="beleg-leistung-bis" aria-hidden="true">
+          bis
+        </span>
         <input
           type="date"
           aria-label="Leistung bis"

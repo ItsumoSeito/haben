@@ -77,7 +77,8 @@
   --warn-ink: #8a3f05;
   --warn-soft: #fbebdd;
   /* Ausgelesen und noch nicht geändert (#1975): Felder „laut Beleg“, getönt und gestrichelt, nie nur über die Farbe */
-  --ausgelesen-soft: #fffbea; --ausgelesen-line: #c9ae4f;
+  --ausgelesen-soft: #fffbea;
+  --ausgelesen-line: #8f7a2a;
   --warn-dot: #b45309;
   --info-ink: #1d4e89;
   --info-soft: #e6eef8;
@@ -149,7 +150,8 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
   --link: var(--accent-ink); --link-hover: var(--ink);
   --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-ink: #7fd3b5; --accent-soft: #193a2f; --accent-tint: #162a23; --accent-fg: #111113;
   --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
-  --ausgelesen-soft: #2a2614; --ausgelesen-line: #9c8a45;
+  --ausgelesen-soft: #2a2614;
+  --ausgelesen-line: #9c8a45;
   --info-ink: #a3c4ee; --info-soft: #1a2536;
   --danger-ink: #f2a8a8; --danger-soft: #371d1e;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
@@ -738,10 +740,10 @@ select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--
 .zeitraum-eigener-aktionen { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
 /* Lange Texte wachsen mit dem Inhalt, wo der Browser das kann */
 textarea.autogrow { field-sizing: content; min-height: 8lh; max-height: 70vh; }
-.field input, select, textarea, .combobox input { transition: border-color var(--fade), box-shadow var(--fade); }
+.field input, .zeilen-feld, select, textarea, .combobox input { transition: border-color var(--fade), box-shadow var(--fade); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Bei Feldern liegt der Fokusring auf dem eigenen Rahmen statt als zweiter Rahmen daneben */
-.field input:focus-visible, select:focus-visible, textarea:focus-visible, .combobox input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+.field input:focus-visible, .zeilen-feld:focus-visible, select:focus-visible, textarea:focus-visible, .combobox input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
 .field-error { color: var(--danger-ink); font-size: 13px; }
 /* Einstellungen: Bereiche links, Inhalt rechts in einer Spalte */
 .settings-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -1487,35 +1489,46 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .split-row { display: grid; grid-template-columns: minmax(0, 1fr) 120px var(--control-h); gap: 8px; align-items: start; }
 .split-row > .btn-icon { margin-top: 26px; }
 .split-row select, .split-row input { width: 100%; min-width: 0; }
-/* Positionen eines Belegs (#1975): Griff, Kategorie, Beschreibung, Betrag, Satz, Entfernen; Spaltenkopf und aria-label
-   benennen die Felder. Ist die Karte schmal (Beleg daneben, Handy), stehen Beschreibung und Betrag mit Satz in eigenen Zeilen */
+/* Eingabefeld in einer Zeile ohne `Field` (Positionen und Summen des Belegs): Rahmen, Höhe und Fokus wie ein Feld */
+.zeilen-feld { width: 100%; min-width: 0; min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
+.zeilen-feld.num { text-align: right; font-variant-numeric: tabular-nums; }
+.zeilen-feld[aria-invalid="true"] { border-color: var(--danger-ink); }
+/* Positionen eines Belegs (#1975): Griff, Kategorie, Beschreibung, Betrag, Satz, Mülleimer und ⋯; Spaltenkopf und aria-label
+   benennen die Felder. Bereiche je Zelle über ihre Klasse. Breit eine Zeile; neben dem Beleg (schmaler als 640 px) zwei:
+   oben Kategorie und Beschreibung, darunter rechtsbündig Betrag, Satz und Aktionen; ganz schmal (Handy) untereinander */
 /* clear: Die Überschrift der Karte schwebt (`.card-legend`); steht ein Hinweis davor, fiele die Liste sonst neben sie auf Breite 0 */
 .positionen { container-type: inline-size; clear: both; width: 100%; display: flex; flex-direction: column; --position-einzug: 48px; }
-.position-row { --griff-w: 40px; --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: var(--griff-w) minmax(0, 1.5fr) minmax(0, 1fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
-.position-row > :nth-child(1) { grid-area: griff; }
-.position-row > :nth-child(2) { grid-area: kategorie; }
-.position-row > :nth-child(3) { grid-area: text; }
-.position-row > :nth-child(4) { grid-area: betrag; }
-.position-row > :nth-child(5) { grid-area: satz; }
-.position-row > :nth-child(6) { grid-area: weg; }
-.position-row > input { min-height: var(--control-h); padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
-.position-row input { width: 100%; min-width: 0; }
-.position-row > input[aria-invalid="true"] { border-color: var(--danger-ink); }
-/* Ohne Griff (eine Position, gesperrt) fällt seine Spalte weg */
-.positionen:not(.mit-griff) .position-row { --griff-w: 0px; column-gap: 0; }
-.positionen:not(.mit-griff) .position-row > :not(:first-child) { margin-left: 8px; }
-.positionen:not(.mit-griff) .position-row > :nth-child(2) { margin-left: 0; }
-.position-row .num, .position-row input.num { text-align: right; font-variant-numeric: tabular-nums; }
-.position-aktionen { display: flex; gap: 4px; }
+.position-row { --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 104px 84px var(--aktionen-w); grid-template-areas: "kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
+.mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.4fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; }
+.position-griff { grid-area: griff; }
+.position-kategorie { grid-area: kategorie; min-width: 0; }
+.position-text { grid-area: text; }
+.position-betrag { grid-area: betrag; }
+.position-satz { grid-area: satz; gap: 4px; }
+.position-aktionen { grid-area: weg; display: flex; gap: 4px; justify-content: flex-end; }
+.positionen:not(.mit-griff) .position-griff { display: none; }
 .position-row.head { padding: 0 0 2px; font-size: 13px; color: var(--muted); }
+.position-row.head .num { text-align: right; }
 .positionen .sortable-block + .sortable-block { border-top: 1px solid var(--line-soft); padding-top: 4px; }
-/* Der Satz ohne eigenen Feldnamen: Abstand und Merkmal „Eigener Satz“ bleiben, der Name steht im Spaltenkopf */
-.position-satz { gap: 4px; }
+/* Der Satz ohne eigenen Feldnamen: Merkmal „Eigener Satz“ bleibt, der Name steht im Spaltenkopf und verborgen im Label */
 .position-satz > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Die Liste der Kategorien braucht mehr Breite als die Spalte, sonst brechen „Software und Lizenzen (4964)“ und Gruppe um */
+.position-kategorie .combobox-popup { min-width: 280px; }
 .position-anteil { align-items: center; min-height: var(--control-h); }
-.position-anteil > .position-anteil-name { padding-left: 14px; border-left: 2px solid var(--line); }
+.position-anteil > .position-kategorie { padding-left: 14px; border-left: 2px solid var(--line); }
 .positionen .sortable-block > .field { margin: 4px 0 8px var(--position-einzug); max-width: 360px; }
 .position-meldungen { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px var(--position-einzug); }
+.positionen:not(.mit-griff) .position-meldungen, .positionen:not(.mit-griff) .sortable-block > .field { margin-left: 0; }
+@container (max-width: 640px) {
+  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) minmax(0, 1fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie text text text" "griff . . betrag satz weg"; column-gap: 0; row-gap: 8px; }
+  .position-row > * + * { margin-left: 8px; }
+  .position-row > .position-kategorie, .position-row > .position-betrag { margin-left: 0; }
+  .mit-griff > * > .position-row, .mit-griff > .position-row { --griff: 48px; }
+}
+@container (max-width: 460px) {
+  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie kategorie weg" "griff text text text ." "griff . betrag satz ."; }
+  .position-row > .position-text { margin-left: 0; }
+}
 /* Belegdaten (#1975): Lieferant und Nummer, Belegdatum und Leistung, Fälligkeit und Bezahlung, darunter die Umsatzsteuer;
    schmal (Beleg daneben, Handy) untereinander */
 .belegdaten-grid { container-type: inline-size; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
@@ -1531,14 +1544,12 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .beleg-umsatzsteuer > details > summary { display: flex; align-items: center; min-height: 24px; cursor: pointer; }
 fieldset.beleg-leistung { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.beleg-leistung > legend { padding: 0; margin-bottom: 8px; }
-.beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.beleg-leistung-bis { font-size: 14px; color: var(--muted); }
 .positionen-hinzufuegen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .positionen-basis { display: inline-flex; align-items: center; gap: 8px; }
-.positionen-basis .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
-@container (max-width: 560px) {
-  .position-row { grid-template-columns: var(--griff-w) minmax(0, 1fr) 104px 88px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie kategorie weg" ". text text text ." ". . betrag satz ."; }
-  .position-row.head { display: none; }
-  .position-anteil { grid-template-areas: "griff kategorie kategorie kategorie weg" ". text betrag satz ."; }
+@media (pointer: fine) {
+  .positionen-basis .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
 }
 /* Summen wie auf einer Rechnung, rechts; daneben, was auf dem Beleg steht */
 .beleg-summen { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
@@ -1547,15 +1558,19 @@ fieldset.beleg-leistung > legend { padding: 0; margin-bottom: 8px; }
 .summen-tabelle thead th { font-size: 12px; color: var(--muted); padding-bottom: 6px; }
 .summen-tabelle th[scope="row"] { padding-left: 0; color: var(--muted); }
 .summen-tabelle .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.summen-tabelle .summen-feld { width: 104px; min-height: 36px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); text-align: right; font-variant-numeric: tabular-nums; }
+.summen-tabelle .summen-feld { width: 104px; }
 .summen-tabelle .summen-feld.ausgelesen { background-color: var(--ausgelesen-soft); border-style: dashed; border-color: var(--ausgelesen-line); }
-.summen-tabelle .summen-feld[aria-invalid="true"] { border-color: var(--danger-ink); border-style: solid; }
+.summen-tabelle .summen-feld.ausgelesen[aria-invalid="true"] { border-style: solid; }
 .summen-legende { align-self: flex-end; width: min(100%, 420px); margin: 0; }
 .summen-legende .muster { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px dashed var(--ausgelesen-line); border-radius: 3px; background: var(--ausgelesen-soft); }
-.summen-gesamt > * { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600; }
+.summen-tabelle .summen-gesamt > * { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600; }
 .summen-gesamt th[scope="row"] { color: var(--ink); }
-.beleg-summen > .banner { align-self: flex-end; width: min(100%, 420px); align-items: center; }
-.beleg-summen > .banner > .btn { margin-left: auto; flex: none; }
+.summen-ergebnis { align-self: flex-end; width: min(100%, 420px); }
+.summen-ergebnis > .banner { align-items: center; }
+.summen-ergebnis > .banner > .btn { margin-left: auto; flex: none; }
+.summen-ergebnis > .field-error { margin: 0; }
+.positionen-karte { margin: 0; }
+.positionen-karte > p { margin: 0; }
 .page-head .actions { align-items: center; }
 /* Kopf der Belegansicht: Titel links, rechts oben das Blättern, darunter die Aktionen. „Nächster“ steht so immer am
    rechten Rand, gleich wie lang der Lieferant heißt und ob die Vorschau angeheftet ist (#1975) */

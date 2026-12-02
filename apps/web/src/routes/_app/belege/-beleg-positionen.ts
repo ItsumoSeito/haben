@@ -132,11 +132,23 @@ export function neuePosition(positionen: readonly PositionState[], satz: BasisPo
   };
 }
 
-/** Position für den Rest zum Gesamt laut Beleg, wie eine neue Position, mit dem Rest als Betrag */
-export function restPosition(positionen: readonly PositionState[], satz: BasisPoints, rest: Cents, basis: Basis): PositionState {
+/**
+ * Position für den Rest zum Gesamt laut Beleg, wie eine neue Position. Der Rest ist ein Brutto; davon ist Netto, was die
+ * Steuer nicht schon deckt: Steht die Steuer des Satzes laut Beleg fest (`steuerFest`) oder schuldet man sie selbst
+ * (§ 13b, Erwerb, gezahlt wird netto), ist der ganze Rest Netto, sonst teilt Haben ihn in Netto und Steuer auf
+ */
+export function restPosition(
+  positionen: readonly PositionState[],
+  satz: BasisPoints,
+  rest: Cents,
+  basis: Basis,
+  ohneSteuer: (taxRate: BasisPoints) => boolean,
+): PositionState {
   const neu = neuePosition(positionen, satz);
-  const net = nettoAus(rest, neu.taxRate, basis);
-  return { ...neu, net, betrag: betragText(net, neu.taxRate, basis) };
+  const fest = ohneSteuer(neu.taxRate);
+  const net = fest ? rest : bruttoZerlegen(rest, neu.taxRate).net;
+  // Brutto steht der Rest selbst im Feld; die Steuer der Position ist dann Brutto minus Netto (saetzeDerPositionen)
+  return { ...neu, net, betrag: formatDecimal(basis === "brutto" ? rest : net) };
 }
 
 /**
