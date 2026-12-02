@@ -25,6 +25,7 @@ import { vorsteuerPruefen } from "./belege-vorsteuer.ts";
 import { serverAufrufe } from "./warten.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, gesperrtBisNeuGeladen, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
+import { nettoEintragen } from "./beleg-positionen.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -68,7 +69,7 @@ test("Beleg prüfen: Ein Fehler beim Speichern rollt unter den stehenden Kopf in
   await page.getByLabel("Rechnungsnummer").fill("MF-0816");
   await page.getByLabel("Belegdatum").fill(day(-9));
   await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
-  await page.getByLabel("Netto", { exact: true }).fill("38,57");
+  await nettoEintragen(page, "38,57");
   // Unten auf der Seite: Gespeichert wird im stehenden Kopf, die Meldung steht über dem Formular (#1975)
   expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(200);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
@@ -537,7 +538,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await weitereAngabenOeffnen(page);
   await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("IE6388047V");
   await expect(page.locator("details.weitere-angaben > summary")).toContainText("USt-IdNr. IE6388047V");
-  await page.getByLabel("Netto", { exact: true }).fill("100");
+  await nettoEintragen(page, "100");
   await expect(page.getByLabel("Vorsteuer", { exact: true })).toBeEditable();
   await page.getByLabel("Vorsteuer", { exact: true }).fill("0");
   await expect(page.getByText(/meist Reverse Charge \(§ 13b\)/)).toBeVisible();
@@ -551,7 +552,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await page.getByText("Details zur Voranmeldung", { exact: true }).click();
   await expect(page.getByText(/Netto in Kz 46, Steuer in Kz 47, Vorsteuer in Kz 67/)).toBeVisible();
   await expect(page.getByText("Zu zahlen (netto)")).toBeVisible();
-  await page.getByLabel("Netto", { exact: true }).fill("200");
+  await nettoEintragen(page, "200");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("38,00");
   await pickTaxRate(page.getByRole("combobox", { name: /^Satz/ }), "7");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
@@ -586,12 +587,12 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await page.waitForLoadState("networkidle");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
   // Auch gespeicherte Zeilen müssen bei einer Änderung weiter automatisch rechnen.
-  await page.getByLabel("Netto", { exact: true }).fill("300");
+  await nettoEintragen(page, "300");
   await expect(page.getByLabel("Steuer § 13b")).toHaveValue("21,00");
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
   await expect(page.getByLabel("Vorsteuer", { exact: true })).toBeEditable();
   await page.getByLabel("Vorsteuer", { exact: true }).fill("20,99");
-  await page.getByLabel("Netto", { exact: true }).fill("400");
+  await nettoEintragen(page, "400");
   await expect(page.getByLabel("Vorsteuer", { exact: true })).toHaveValue("20,99");
   // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern
   await belegMenue(page, "Löschen");
@@ -1087,7 +1088,7 @@ test("Beleg mit § 13b aufteilen: Steuer § 13b je Zeile, innergemeinschaftliche
   await page.getByLabel("Lieferant", { exact: true }).fill("Beispiel Payments Ltd.");
   await page.getByLabel("Belegdatum").fill(day(-5));
   await waehleKategorie(page.getByLabel("Kategorie"), "geldverkehr");
-  await page.getByLabel("Netto", { exact: true }).fill("250,00");
+  await nettoEintragen(page, "250,00");
 
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
   await expect(page.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" })).toBeDisabled();
@@ -1563,7 +1564,7 @@ test("Leistungszeitraum: zwei Felder am Beleg, gespeichert und wieder angezeigt 
   await page.getByLabel("Lieferant", { exact: true }).fill("Funknetz Mobil GmbH");
   await page.getByLabel("Belegdatum").fill(day(-9));
   await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
-  await page.getByLabel("Netto", { exact: true }).fill("38,57");
+  await nettoEintragen(page, "38,57");
   await weitereAngabenOeffnen(page);
   await page.getByLabel("Leistung von").fill(day(-24));
   await page.getByLabel("Leistung bis").fill(day(-9));
@@ -1612,7 +1613,7 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await page.getByLabel("Lieferant", { exact: true }).fill("Abo Cloud Ltd");
   await belegdatum.fill(day(-9));
   await waehleKategorie(page.getByLabel("Kategorie"), "software");
-  await page.getByLabel("Netto", { exact: true }).fill("300,00");
+  await nettoEintragen(page, "300,00");
   await weitereAngabenOeffnen(page);
   // Zwei ganze Monatsabschnitte: Die Teilleistungen enden in verschiedenen Monaten
   await page.getByLabel("Leistung von").fill(day(-80));
@@ -1868,7 +1869,7 @@ test("Beleg prüfen: Ein Fehler des Servers zu einem Feld in „Weitere Angaben�
   await page.getByLabel("Lieferant", { exact: true }).fill("Papeterie Bordeaux SARL");
   await page.getByLabel("Belegdatum").fill(day(-5));
   await waehleKategorie(page.getByLabel("Kategorie"), "buero");
-  await page.getByLabel("Netto", { exact: true }).fill("100,00");
+  await nettoEintragen(page, "100,00");
   await weitereAngabenOeffnen(page);
   await ustId.fill("FR1234");
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
@@ -2003,7 +2004,7 @@ test("Beleg prüfen: Nach dem Buchen werden die Felder bis zum Neuaufbau nicht f
   // Der Beleg aus den Tests davor; auf ihm bleiben, damit die Seite ihn neu lädt statt zum nächsten zu wechseln
   await page.getByLabel("Belegdatum").fill(day(-2));
   await waehleKategorie(page.getByLabel("Kategorie"), "buero");
-  await page.getByLabel("Netto", { exact: true }).fill("42,00");
+  await nettoEintragen(page, "42,00");
   await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await gesperrtBisNeuGeladen(page, {

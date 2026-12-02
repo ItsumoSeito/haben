@@ -134,11 +134,6 @@ export function documentFieldErrors(f: DocumentFields, rowState: DocumentRows, f
         text.trim() === "" || parseVorsteuerAnteil(text) !== null ? null : "Trag einen Vorsteueranteil von 0 bis 100 % ein.",
       ]),
     ),
-    // Höchstens ein eigener Satz je Beleg (#696)
-    eigenerSatz:
-      new Set(positionen.map((p) => p.taxRate).filter((satz) => isCustomRate(satz, taxRateDate(f)))).size > 1
-        ? "Ein Beleg hat höchstens einen eigenen Satz."
-        : null,
     gesamt: gesamtLautBeleg(gesamt) === undefined ? BETRAG_FEHLER : null,
     rest: restFehler(rest, figures.foreign ? figures.currencyCode : null),
     vorsteuer: f.vorsteuerAnteil.trim() === "" || parseVorsteuerAnteil(f.vorsteuerAnteil) !== null ? null : "Trag einen Vorsteueranteil von 0 bis 100 % ein.",

@@ -9,6 +9,7 @@ import { waehleKategorie } from "./kategorie.ts";
 import { serverAufrufe } from "./warten.ts";
 import { TAX_TREATMENTS } from "@haben/core";
 import { pickOption } from "./pick-option.ts";
+import { nettoEintragen } from "./beleg-positionen.ts";
 
 /*
  * Bestätigung der USt-IdNr. beim BZSt am Kontakt (#1385), gegen einen nachgebauten eVatR-Dienst auf EVATR_PORT; nur die
@@ -273,7 +274,7 @@ export function ustIdBestaetigungPruefen(getPage: () => Page, durchlauf: Durchla
       await page.getByLabel("Rechnungsnummer").fill("NL-2026-17");
       await page.getByLabel("Belegdatum").fill(day(-3));
       await waehleKategorie(page.getByLabel("Kategorie"), "buero");
-      await page.getByLabel("Netto", { exact: true }).fill("500,00");
+      await nettoEintragen(page, "500,00");
       const steuerschuldner = page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ });
       const dialog = page.getByRole("dialog", { name: "Beleg buchen?" });
       const oeffnen = async () => {

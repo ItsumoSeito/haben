@@ -6,6 +6,7 @@ import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { einrichten } from "./einrichtung.ts";
 import { kategorieName } from "./kategorie.ts";
 import { abgearbeitet } from "./warten.ts";
+import { kategorieFeld } from "./beleg-positionen.ts";
 
 /** Beleg und zugeordnete Bankzahlung in eigener Datenbank; der Storno läuft durch die echte Oberfläche (#653). */
 test.describe.configure({ mode: "serial" });
@@ -170,9 +171,9 @@ test("Bankzuordnung im Stornodialog bestätigen und zusammen mit dem Beleg zurü
   await expect(zielzeile).toContainText("Storno: Beleg L-4711");
 });
 
-test("gebuchter Beleg erklärt die Aufteilung über Storno, ein stornierter nicht mehr (#1112)", async () => {
+test("gebuchter Beleg erklärt das Ändern der Positionen über Storno, ein stornierter nicht mehr (#1112)", async () => {
   await page.goto(`/belege/${unpaidDocumentId}`);
-  await expect(page.getByText("Die Aufteilung auf mehrere Kategorien geht vor dem Buchen.")).toBeVisible();
+  await expect(page.getByText("Gebucht: Positionen ändern geht vor dem Buchen.")).toBeVisible();
   // Der Beleg aus dem ersten Test ist storniert: Er lässt sich nicht noch einmal stornieren, der Weg ist die Neuerfassung
   await page.goto(`/belege/${documentId}`);
   await expect(page.locator(".page-head").getByText("Storniert", { exact: true })).toBeVisible();
@@ -263,7 +264,7 @@ test("Beleg duplizieren: neue Datei mit den Feldern des Originals und Datum heut
   await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Papierhaus Petersen");
   await expect(page.getByLabel("Rechnungsnummer", { exact: true })).toHaveValue("");
   await expect(page.getByLabel("Belegdatum", { exact: true })).toHaveValue(currentDay());
-  await expect(page.getByLabel("Kategorie", { exact: true })).toHaveValue(kategorieName("software"));
+  await expect(kategorieFeld(page)).toHaveValue(kategorieName("software"));
   const [neu] =
     await sql`select filename, status, gross, sha256 = (select sha256 from documents where id = ${original}) as gleiche_datei from documents where id = ${kopie}`;
   expect(neu).toEqual({ filename: "P-1102.jpg", status: "neu", gross: 11_900, gleiche_datei: false });

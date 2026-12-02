@@ -45,6 +45,13 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
       </legend>
       <BelegUmsatzsteuer value={reverseCharge} onChange={chooseReverseCharge} looksLikeReverseCharge={looksLikeReverseCharge} />
       <KategorieHinweis f={f} data={data} />
+      {f.locked && !data.cancellation && data.cancellationIssues.length === 0 && (
+        // Ein gebuchter Beleg ist gesperrt; statt die Felder stillschweigend zu sperren, sagt die Seite warum (#1112). Nur, wenn
+        // er sich stornieren lässt: Bei einem Anlagegut oder einem übernommenen Beleg nennt die Seite den Grund
+        <p className="small muted" style={{ margin: 0 }}>
+          Gebucht: Positionen ändern geht vor dem Buchen. Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern.
+        </p>
+      )}
       <PositionsListe f={f} data={data} />
       {!readOnly && (
         <div>
@@ -134,7 +141,8 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
   const kategorie = zelle(f, p.key, "kategorie");
   const betrag = zelle(f, p.key, "betrag");
   const satz = zelle(f, p.key, "satz");
-  const andererEigenerSatz = positionen.some((x) => x.key !== p.key && isCustomRate(x.taxRate, taxRateDate(f)) && x.taxRate !== p.taxRate);
+  // Höchstens ein eigener Satz je Beleg (#696): Trägt eine andere Position schon einen, steht er zur Wahl, ein neuer nicht
+  const eigeneSaetze = [...new Set(positionen.filter((x) => x.key !== p.key && isCustomRate(x.taxRate, taxRateDate(f))).map((x) => x.taxRate))];
   const betragName = `${reverseCharge || basis === "netto" ? "Netto" : "Brutto"} Position ${nummer}${foreign ? ` in ${currencyCode}` : " in Euro"}`;
   const entfernen = () => {
     // Mit der Position geht ihr Privatanteil
@@ -183,7 +191,8 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
           onChange={(taxRate) => updatePosition(p.key, { taxRate })}
           error={satz.meldung}
           withoutZero={Boolean(reverseCharge)}
-          allowCustom={!reverseCharge && !foreign && !andererEigenerSatz}
+          allowCustom={!reverseCharge && !foreign && eigeneSaetze.length === 0}
+          extra={eigeneSaetze}
         />
         {betrieblich > 1 && !readOnly ? (
           <button type="button" className="btn btn-ghost btn-icon btn-danger" aria-label={`Position ${nummer} entfernen`} onClick={entfernen}>
