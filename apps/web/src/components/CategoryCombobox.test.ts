@@ -4,7 +4,7 @@ import { searchOptions } from "../lib/combobox.ts";
 import { kategorieSuchfelder } from "./CategoryCombobox.tsx";
 import { gruppeVon, kategorieRang } from "./KategorieGruppen.ts";
 
-/* Suche in der Kategorieauswahl mit der Nummer des Kontos vor der Bezeichnung (#1438) */
+/* Suche in der Kategorieauswahl mit der Nummer des Kontos hinter der Bezeichnung (#1438) */
 
 const eintraege = (kr: "SKR03" | "SKR04") =>
   [...EXPENSE_CATEGORY_KEYS].sort((a, b) => kategorieRang(a) - kategorieRang(b)).map((value) => ({ value, label: kategorieMitKonto(kr, value) }));

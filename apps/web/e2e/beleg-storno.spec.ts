@@ -607,7 +607,7 @@ test("Belegliste: Lieferant sortiert nach dem angezeigten Text, ohne Lieferant n
 
 test("Belegliste: Kategorie sortiert nach dem angezeigten Text mit Kontonummer, nicht nach Schlüssel oder Name", async ({ browser }) => {
   // Entwürfe, das Jahr ist weiter oben abgeschlossen. Schlüssel und Name stellen „beratung“ vor „telefon“, angezeigt
-  // „4920 · Telefon“ vor „4950 · Rechts- und Beratungskosten“ (SKR04 6805 vor 6825)
+  // „Rechts- und Beratungskosten (4950)“ vor „Telefon (4920)“
   await receipt(browser, "Kanzlei Klar", "K-1", currentDay(), false, "beratung");
   await receipt(browser, "Telefonwerk Thal", "K-2", currentDay(), false, "telefon");
   await page.setViewportSize({ width: 1440, height: 900 });

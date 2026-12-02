@@ -192,7 +192,7 @@ test("Beleg prüfen: Kategorie per Suche wählen, auch ohne Umlaute, mit Tastatu
   await expect(trefferliste(page).getByRole("option")).not.toHaveCount(1);
   await kategorie.fill("burobedarf");
   // Der Treffer nennt neben dem Namen die Gruppe (#1253)
-  await expect(trefferliste(page).getByRole("option")).toHaveText([/^[0-9]{4} · Bürobedarf\s*Büro und IT$/]);
+  await expect(trefferliste(page).getByRole("option")).toHaveText([/^Bürobedarf \([0-9]{4}\)\s*Büro und IT$/]);
   await kategorie.press("Enter");
   await expect(kategorie).toHaveValue(kategorieName("buero"));
   // Pfeiltasten bewegen durch die Treffer, Enter übernimmt den markierten (der erste ist vorgewählt)

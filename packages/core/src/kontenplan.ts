@@ -337,7 +337,8 @@ export function kategorieMitKonto(kontenrahmen: Kontenrahmen, kategorie: string)
   const eintrag = EXPENSE_CATEGORIES[kategorie as ExpenseCategory];
   // Beim Anlagegut steht das Konto erst mit der Art der Anlage fest (Pkw: SKR03 0320, SKR04 0520), nicht mit der Kategorie
   if (kategorie === "anlage") return eintrag.label;
-  return `${eintrag[kontenrahmen]} · ${eintrag.label}`;
+  // Name zuerst, die Nummer in Klammern dahinter: „Telefon (4920)“
+  return `${eintrag.label} (${eintrag[kontenrahmen]})`;
 }
 
 export { ACCOUNT_NAMES } from "./kontennamen.ts";
