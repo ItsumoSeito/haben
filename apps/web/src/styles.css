@@ -1498,14 +1498,21 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
    oben Kategorie und Beschreibung, darunter rechtsbündig Betrag, Satz und Aktionen; ganz schmal (Handy) untereinander */
 /* clear: Die Überschrift der Karte schwebt (`.card-legend`); steht ein Hinweis davor, fiele die Liste sonst neben sie auf Breite 0 */
 .positionen { container-type: inline-size; clear: both; width: 100%; display: flex; flex-direction: column; --position-einzug: 48px; }
-.position-row { --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 104px 96px var(--aktionen-w); grid-template-areas: "kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
-.mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.4fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; }
+.position-row { --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 104px 92px var(--aktionen-w); grid-template-areas: "kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
+.mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 104px 92px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; }
 .position-griff { grid-area: griff; }
 .position-kategorie { grid-area: kategorie; min-width: 0; }
 .position-text { grid-area: text; }
 .position-betrag { grid-area: betrag; }
 .position-satz { grid-area: satz; gap: 4px; }
 .position-aktionen { grid-area: weg; display: flex; gap: 4px; justify-content: flex-end; }
+/* Mit Maus: Mülleimer und ⋯ als kleine Symbolknöpfe, mittig zur Feldhöhe; so bleibt Platz für Kategorie und Beschreibung */
+@media (pointer: fine) {
+  .position-row { --aktionen-w: 68px; }
+  .position-aktionen { padding-top: calc((var(--control-h) - 32px) / 2); }
+  .position-aktionen .btn-icon, .position-aktionen .btn { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  .position-griff .btn { width: 32px; min-width: 32px; }
+}
 .positionen:not(.mit-griff) .position-griff { display: none; }
 .position-row.head { padding: 0 0 2px; font-size: 13px; color: var(--muted); }
 .position-row.head .num { text-align: right; }
