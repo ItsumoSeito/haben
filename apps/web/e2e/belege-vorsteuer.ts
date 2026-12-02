@@ -76,7 +76,6 @@ export function vorsteuerPruefen(getPage: () => Page, durchlauf: Durchlauf) {
       await expect(preview).toContainText("Abziehbare Vorsteuer 0,86");
       await expect(preview).toContainText("Aufwand 225,14");
       await share.fill("50");
-      await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
       await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
       await bestaetigen(page, "Buchen");
       await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();

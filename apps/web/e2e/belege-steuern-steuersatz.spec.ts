@@ -186,8 +186,6 @@ test("Steuersatz: Bestätigung § 24, sonst bucht Haben nicht; gebucht auf „Ab
   await expect(page.locator("#beleg-form")).toContainText("Bestätige den Durchschnittssatz nach § 24 UStG");
 
   await confirmation.check();
-  // Auf dem Beleg bleiben, um den Stand zu sehen
-  await page.getByRole("checkbox", { name: "Nach dem Buchen zum nächsten offenen Beleg" }).uncheck();
   await book();
   await expect(page.locator(".page-head")).toContainText("Gebucht");
 
@@ -363,6 +361,34 @@ test("Belegkopf: „Nächster“ bleibt oben rechts, auch mit „Vorschau“ im 
     .first()
     .getAttribute("href");
   await gehe(page, erster!);
+  await belegLoeschen(page);
+});
+
+test("Buchen fragt nach: „Buchen und weiter“ als Hauptaktion, „Buchen“ bleibt auf dem Beleg (#1975)", async ({ browser }) => {
+  // Zwei offene Belege, damit es einen nächsten gibt; gebucht wird nicht, die folgenden Tests zählen die Buchungen.
+  // Am Desktop: Der Test davor endet schmal, dort stünde „Buchen“ in der Leiste unten
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await newDocument(browser, "weiter-zweiter.jpg");
+  await newDocument(browser, "weiter-erster.jpg");
+  await page.getByLabel("Lieferant", { exact: true }).fill("Hofladen Kramer");
+  await page.getByLabel("Belegdatum").fill(day(-2));
+  await waehleKategorie(page.getByLabel("Kategorie Position 1"), "buero");
+  await nettoEintragen(page, "10,00");
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Beleg buchen?" });
+  await expect(dialog.getByRole("button")).toHaveText(["Abbrechen", "Buchen", "Buchen und weiter"]);
+  await expect(dialog.getByRole("button", { name: "Buchen und weiter" })).toHaveClass(/btn-primary/);
+  // Das Häkchen unter dem Formular gibt es nicht mehr, ebenso die Zeile mit den Tastenkürzeln
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg")).toHaveCount(0);
+  await expect(page.getByText(/^Tastatur:/)).toHaveCount(0);
+  await belegLoeschen(page);
+  await gehe(page, "/belege");
+  const zweiter = await page
+    .getByRole("link", { name: /weiter-zweiter\.jpg/ })
+    .first()
+    .getAttribute("href");
+  await gehe(page, zweiter!);
   await belegLoeschen(page);
 });
 

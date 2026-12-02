@@ -1140,8 +1140,6 @@ test("IBAN aus der E-Rechnung ohne Kontakt-IBAN: gesperrt bis zur Bestätigung, 
   // Die E-Rechnung bringt zwei Zeilen mit, je Zeile eine Kategorie (#1975)
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1", exact: true }), "software");
   await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 2", exact: true }), "software");
-  // Auf dem Beleg bleiben: Ein anderer Test lässt einen Beleg offen, zu dem Haben sonst weiterspringt
-  await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();

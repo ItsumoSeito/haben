@@ -9,7 +9,7 @@ import { BuchungLinks } from "../../../components/Ledger.tsx";
 import { UstIdVorBuchen } from "../../../components/UstIdVorFestschreiben.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { checkSameInvoiceNumber } from "../../../server/functions/documents.ts";
-import { type BelegFormApi, ContinueAfterBooking, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
+import { type BelegFormApi, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
 import { Positionen } from "./-beleg-positionen-tabelle.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
@@ -67,8 +67,11 @@ export function DocumentForm({
             ? []
             : [{ label: "Betrag", value: f.foreign ? `${formatDecimal(f.gross)} ${f.currencyCode}` : formatEuro(f.gross), strong: true }]),
         ]}
-        confirmLabel="Buchen"
-        onConfirm={aktionen.bookNow}
+        // Gibt es noch einen offenen Beleg, ist „Buchen und weiter“ die Hauptaktion, „Buchen“ bleibt auf dem Beleg (#1975)
+        confirmLabel={aktionen.weiterMoeglich ? "Buchen und weiter" : "Buchen"}
+        // Ohne weiteren offenen Beleg meldet die Seite danach, dass alle geprüft sind
+        onConfirm={() => aktionen.bookNow(true)}
+        zweite={aktionen.weiterMoeglich ? { label: "Buchen", onConfirm: () => aktionen.bookNow(false) } : undefined}
         onClose={() => aktionen.setConfirming(false)}
       >
         <p>Der Beleg wird gebucht und festgeschrieben; danach ist er nicht mehr änderbar.</p>
@@ -90,7 +93,6 @@ export function DocumentForm({
       >
         <p>Der Beleg und seine Datei werden gelöscht. Das lässt sich nicht rückgängig machen.</p>
       </ConfirmDialog>
-      {!readOnly && <ContinueAfterBooking aktionen={aktionen} />}
     </form>
   );
 }

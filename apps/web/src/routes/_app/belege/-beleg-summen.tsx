@@ -83,8 +83,9 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
         <th scope="row">{reverseCharge ? `USt ${rate}, von dir geschuldet` : `USt ${rate}`}</th>
         {/* Die Steuer, die gebucht wird; steht laut Beleg eine andere, nennt der Hinweis die gerechnete */}
         <td className="num">
-          {betrag(f, satz.tax)}
-          {satz.tax !== satz.berechnet && <div className="small muted">gerechnet {betrag(f, satz.berechnet)}</div>}
+          {/* Bei § 13b und Erwerb rechnet Haben die Steuer immer aus dem Netto; eine Steuer laut Beleg gilt dort nicht */}
+          {betrag(f, reverseCharge ? satz.berechnet : satz.tax)}
+          {!reverseCharge && satz.tax !== satz.berechnet && <div className="small muted">gerechnet {betrag(f, satz.berechnet)}</div>}
         </td>
         {reverseCharge ? (
           <td />

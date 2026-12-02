@@ -1137,6 +1137,9 @@ test("Beleg am Tablet quer: Kontrollkästchen bleiben 44px hoch, mit Maus 28px",
         .evaluateAll((zeilen) => zeilen.filter((z) => z.getClientRects().length > 0).map((z) => z.getBoundingClientRect().height));
 
     expect(await seite.evaluate(() => matchMedia("(pointer: coarse)").matches), "Touch-Gerät").toBe(true);
+    // Ein Kontrollkästchen am Beleg: „Erstattet bereits Bezahltes“ an einer Gutschrift über die Bank (das Häkchen
+    // „Nach dem Buchen …“ gibt es nicht mehr, #1975)
+    await bruttoFeld(seite).fill("-10,00");
     await expect(seite.locator("#beleg-form label.checkbox").first()).toBeVisible();
     const touch = await hoehen(seite);
     expect(touch.length).toBeGreaterThan(0);
@@ -1145,6 +1148,7 @@ test("Beleg am Tablet quer: Kontrollkästchen bleiben 44px hoch, mit Maus 28px",
     const mitMaus = await maus.newPage();
     await mitMaus.goto(seite.url());
     await mitMaus.waitForLoadState("networkidle");
+    await bruttoFeld(mitMaus).fill("-10,00");
     await expect(mitMaus.locator("#beleg-form label.checkbox").first()).toBeVisible();
     expect(Math.max(...(await hoehen(mitMaus)))).toBeLessThan(44);
   } finally {
@@ -1465,8 +1469,6 @@ test("Eigene Konten: anlegen, je Position wählen, buchen, archivieren (#270)", 
   await expect(page.getByLabel("Eigenes Konto")).toHaveValue(/.+/);
 
   // Gebucht: die Buchung steht auf 4999
-  // Auf dem Beleg bleiben: Ein anderer Test lässt einen Beleg offen, zu dem Haben sonst weiterspringt
-  await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
@@ -1578,12 +1580,12 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await speichern.fertig();
   await page.reload();
   await belegdatum.waitFor({ state: "visible", timeout: 30_000 });
+  // Erst nach dem Laden aufklappen: Ein Klick vor der Hydrierung klappt auf, und React klappt wieder zu
+  await page.waitForLoadState("networkidle");
   await expect(page.locator("details.weitere-angaben > summary")).toContainText("je Monat");
   await weitereAngabenOeffnen(page);
   await expect(haekchen).toBeChecked();
 
-  // Gebucht: gesperrt wie die übrigen Felder; auf dem Beleg bleiben
-  await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");
   await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
@@ -1946,7 +1948,6 @@ test("Beleg prüfen: Nach dem Buchen werden die Felder bis zum Neuaufbau nicht f
   await page.getByLabel("Belegdatum").fill(day(-2));
   await waehleKategorie(page.getByLabel("Kategorie"), "buero");
   await nettoEintragen(page, "42,00");
-  await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await gesperrtBisNeuGeladen(page, {
     aktion: page.getByRole("dialog").getByRole("button", { name: "Buchen", exact: true }),

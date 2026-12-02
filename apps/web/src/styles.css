@@ -1498,8 +1498,8 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
    oben Kategorie und Beschreibung, darunter rechtsbündig Betrag, Satz und Aktionen; ganz schmal (Handy) untereinander */
 /* clear: Die Überschrift der Karte schwebt (`.card-legend`); steht ein Hinweis davor, fiele die Liste sonst neben sie auf Breite 0 */
 .positionen { container-type: inline-size; clear: both; width: 100%; display: flex; flex-direction: column; --position-einzug: 48px; }
-.position-row { --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 104px 84px var(--aktionen-w); grid-template-areas: "kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
-.mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.4fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; }
+.position-row { --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 104px 96px var(--aktionen-w); grid-template-areas: "kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
+.mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.4fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; }
 .position-griff { grid-area: griff; }
 .position-kategorie { grid-area: kategorie; min-width: 0; }
 .position-text { grid-area: text; }
@@ -1520,13 +1520,13 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .position-meldungen { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px var(--position-einzug); }
 .positionen:not(.mit-griff) .position-meldungen, .positionen:not(.mit-griff) .sortable-block > .field { margin-left: 0; }
 @container (max-width: 640px) {
-  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) minmax(0, 1fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie text text text" "griff . . betrag satz weg"; column-gap: 0; row-gap: 8px; }
+  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) minmax(0, 1fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie text text text" "griff . . betrag satz weg"; column-gap: 0; row-gap: 8px; }
   .position-row > * + * { margin-left: 8px; }
   .position-row > .position-kategorie, .position-row > .position-betrag { margin-left: 0; }
   .mit-griff > * > .position-row, .mit-griff > .position-row { --griff: 48px; }
 }
 @container (max-width: 460px) {
-  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) 104px 84px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie kategorie weg" "griff text text text ." "griff . betrag satz ."; }
+  .position-row, .mit-griff > * > .position-row, .mit-griff > .position-row { grid-template-columns: var(--griff, 0px) minmax(0, 1fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie kategorie weg" "griff text text text ." "griff . betrag satz ."; }
   .position-row > .position-text { margin-left: 0; }
 }
 /* Belegdaten (#1975): Lieferant und Nummer, Belegdatum und Leistung, Fälligkeit und Bezahlung, darunter die Umsatzsteuer;
