@@ -48,16 +48,24 @@ describe("Positionen des Belegformulars (#1975)", () => {
 
   it("Summen je Satz mit Steuer laut Beleg; Rest zum Gesamt", () => {
     const p = positionenAusDetail(gespeichert, false, "brutto");
-    const saetze = saetzeDerPositionen(p, {});
+    const saetze = saetzeDerPositionen(p, {}, "brutto");
     expect(saetze).toEqual([{ taxRate: 1900, net: 3_857, tax: 733, berechnet: 733 }]);
     expect(restZumBeleg(saetze, "45,90", false)).toBe(0);
     expect(restZumBeleg(saetze, "", false)).toBeNull();
     // Nur Tarif: 10,91 € nicht verteilt
-    expect(restZumBeleg(saetzeDerPositionen(p.slice(0, 1), {}), "45,90", false)).toBe(1_091);
+    expect(restZumBeleg(saetzeDerPositionen(p.slice(0, 1), {}, "brutto"), "45,90", false)).toBe(1_091);
     // Steuer laut Beleg überschreibt die gerechnete
-    expect(saetzeDerPositionen(p, { 1900: "7,34" })![0]).toMatchObject({ tax: 734, berechnet: 733 });
+    expect(saetzeDerPositionen(p, { 1900: "7,34" }, "brutto")![0]).toMatchObject({ tax: 734, berechnet: 733 });
     // § 13b: Gesamt ohne Steuer
     expect(restZumBeleg(saetze, "38,57", true)).toBe(0);
+  });
+
+  it("brutto eingegeben ergibt die Summe das Brutto, auch wenn die Steuer aus dem Netto einen Cent anders wäre", () => {
+    const [p] = positionenAusDetail(gespeichert.slice(0, 1), false, "brutto");
+    const tanken = aenderePosition(aenderePosition(p!, { betrag: "119,00" }, "brutto"), { taxRate: 700 }, "brutto");
+    // 119,00 € zu 7 %: 111,21 € netto; aus dem Netto gerechnet wären es 7,78 €, dann fehlte ein Cent
+    expect(saetzeDerPositionen([tanken], {}, "brutto")).toEqual([{ taxRate: 700, net: 11_121, tax: 779, berechnet: 779 }]);
+    expect(saetzeDerPositionen([tanken], {}, "netto")).toEqual([{ taxRate: 700, net: 11_121, tax: 778, berechnet: 778 }]);
   });
 
   it("neue Position übernimmt Kategorie und Satz der letzten Position, nicht die eines Privatanteils", () => {

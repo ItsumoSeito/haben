@@ -122,7 +122,7 @@ export type DocumentFields = ReturnType<typeof useDocumentFields>;
  * Positionen, Basis der Beträge, Steuer und Vorsteueranteil je Satz, Gesamt laut Beleg und ob etwas ungespeichert ist.
  * Bei § 13b und Erwerb stehen die Beträge netto, gezahlt wird ohne Steuer; sonst brutto wie auf dem Beleg.
  */
-export function useDocumentRows(data: Detail) {
+export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   const { document: doc, amounts } = data;
   const fremd = doc.currency !== "EUR";
   const [basis, setBasis] = useState<Basis>(doc.reverseCharge ? "netto" : "brutto");
@@ -146,7 +146,11 @@ export function useDocumentRows(data: Detail) {
   );
   // Gesamt laut Beleg (#1975), nur zum Abgleich; leer = kein Abgleich
   const [gesamt, setGesamt] = useState(doc.statedGross === null ? "" : formatDecimal(doc.statedGross));
-  const [dirty, setDirty] = useState(false);
+  // Altbestand mit § 13b: Die frühere Maske ließ die selbst geschuldete Steuer von Hand ändern; Haben rechnet sie neu, und
+  // der Beleg gilt als geändert, damit auch „Buchen“ sie zuerst speichert
+  const [dirty, setDirty] = useState(
+    () => calculateInitialTax && amounts.some((a) => (fremd ? (a.originalTax ?? 0) : a.tax) !== taxOf(fremd ? (a.originalNet ?? 0) : a.net, a.taxRate)),
+  );
   return {
     basis,
     setBasis,

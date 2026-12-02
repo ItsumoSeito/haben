@@ -7,7 +7,6 @@ import {
   isCustomRate,
   parseEuro,
   parseExchangeRate,
-  taxOf,
   teilleistungenProblem,
   usesUsefulLife,
   type Cents,
@@ -27,15 +26,10 @@ export function documentFigures(f: DocumentFields, rowState: DocumentRows, data:
   const { reverseCharge, exchangeRate } = f;
   const { positionen, steuerLautBeleg, vorsteuerAnteile, gesamt: gesamtText } = rowState;
   // Eine Kategorie für den ganzen Beleg, wenn alle betrieblichen Positionen sie haben (Anlage, Einfuhrumsatzsteuer)
-  const kategorien = [
-    ...new Set(
-      gefuellt(positionen)
-        .filter((p) => !istAnteil(p))
-        .map((p) => p.category),
-    ),
-  ];
+  // Eine Position ohne Betrag zählt mit, sobald sie eine Kategorie hat: Die Angaben zur Anlage stehen schon vor dem Betrag
+  const kategorien = [...new Set(positionen.filter((p) => !istAnteil(p) && (p.category !== "" || gefuellt([p]).length > 0)).map((p) => p.category))];
   const category = kategorien.length === 1 ? kategorien[0]! : "";
-  const saetze = saetzeDerPositionen(positionen, steuerLautBeleg);
+  const saetze = saetzeDerPositionen(positionen, steuerLautBeleg, f.reverseCharge ? "netto" : rowState.basis);
   const parsed = (saetze ?? []).map((s) => ({
     taxRate: s.taxRate,
     net: s.net,
@@ -208,12 +202,11 @@ export function documentInput(f: DocumentFields, rowState: DocumentRows, figures
         : null,
     positions,
     statedGross: gesamtLautBeleg(rowState.gesamt) ?? null,
-    // Je Satz nur, was die Positionen nicht sagen: Steuer laut Beleg (bei § 13b rechnet Haben) und Vorsteueranteil
-    amounts: parsed.map((p) => {
-      const tax = f.reverseCharge || !rowState.steuerLautBeleg[p.taxRate]?.trim() ? null : p.tax;
-      return foreign
-        ? { taxRate: p.taxRate, net: 0, tax: 0, originalNet: p.net, originalTax: tax, vorsteuerAnteil: p.vorsteuerAnteil }
-        : { taxRate: p.taxRate, net: p.net, tax: tax ?? taxOf(p.net, p.taxRate), vorsteuerAnteil: p.vorsteuerAnteil };
-    }),
+    // Je Satz die Steuer wie gerechnet bzw. laut Beleg; bei § 13b rechnet Haben sie aus dem Netto
+    amounts: parsed.map((p) =>
+      foreign
+        ? { taxRate: p.taxRate, net: 0, tax: 0, originalNet: p.net, originalTax: f.reverseCharge ? null : p.tax, vorsteuerAnteil: p.vorsteuerAnteil }
+        : { taxRate: p.taxRate, net: p.net, tax: p.tax, vorsteuerAnteil: p.vorsteuerAnteil },
+    ),
   };
 }

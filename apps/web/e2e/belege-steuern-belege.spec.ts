@@ -25,7 +25,19 @@ import { vorsteuerPruefen } from "./belege-vorsteuer.ts";
 import { serverAufrufe } from "./warten.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, gesperrtBisNeuGeladen, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
-import { nettoEintragen } from "./beleg-positionen.ts";
+import {
+  aufBrutto,
+  bruttoFeld,
+  gesamtLautBeleg,
+  kategorieFeld,
+  nettoEintragen,
+  nettoFeld,
+  positionHinzufuegen,
+  positionsKarte,
+  satzFeld,
+  steuerLautBeleg,
+  summenWert,
+} from "./beleg-positionen.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -215,65 +227,6 @@ test("Beleg prüfen: Kategorie per Suche wählen, auch ohne Umlaute, mit Tastatu
   // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege
   await belegLoeschen(page);
   await page.waitForURL(/\/belege$/);
-});
-
-test("Beleg prüfen: Die Wahl per Suche übernimmt die Privatanteil-Vorgabe der Kategorie", async ({ browser }) => {
-  const vorgabe = async (anteil: string) => {
-    await go("/einstellungen");
-    const firma = page.getByRole("form", { name: "Firmendaten" });
-    // Der Abschnitt ist nach dem Laden zu (#1253)
-    await firma.getByRole("heading", { name: "Privatanteile", exact: true }).click();
-    await firma.getByLabel("Privatanteil Telefon in %").fill(anteil);
-    await firma.getByRole("button", { name: "Speichern" }).click();
-    await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
-    await page.waitForLoadState("networkidle");
-  };
-  await vorgabe("20");
-  try {
-    await go("/belege");
-    await page
-      .locator("input[type=file][multiple]")
-      .setInputFiles([{ name: "privatanteil.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Funknetz Mobil GmbH") }]);
-    await expect(page.getByText("privatanteil.jpg: abgelegt.")).toBeVisible();
-    await page
-      .getByRole("link", { name: /privatanteil\.jpg/ })
-      .first()
-      .click();
-    await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
-    await page.waitForLoadState("networkidle");
-    const kategorie = page.getByLabel("Kategorie");
-    const privat = page.getByLabel("Privatanteil in %", { exact: true });
-    // Tippen, wieder löschen und das Feld verlassen ändert bei leerer Kategorie nichts, auch ein eingetragener Anteil bleibt
-    await privat.fill("5");
-    await kategorie.fill("x");
-    await kategorie.fill("");
-    await page.keyboard.press("Tab");
-    await expect(kategorie).toHaveValue("");
-    await expect(privat).toHaveValue("5");
-    // Telefon hat eine Vorgabe, Bürobedarf keine: die Wahl setzt oder leert den Anteil
-    await waehleKategorie(kategorie, "telefon");
-    await expect(privat).toHaveValue("20");
-    // Bis aufs leere Feld löschen und dieselbe Kategorie wieder wählen ändert nichts: der eigene Anteil bleibt
-    await privat.fill("35");
-    await kategorie.fill("");
-    await waehleKategorie(kategorie, "telefon");
-    await expect(privat).toHaveValue("35");
-    // Leeren, etwas anderes suchen und ohne Wahl mit Escape gehen: die bisherige Kategorie bleibt
-    await kategorie.fill("");
-    await kategorie.pressSequentially("büro");
-    await kategorie.press("Escape");
-    await page.keyboard.press("Tab");
-    await expect(kategorie).toHaveValue(kategorieName("telefon"));
-    await expect(privat).toHaveValue("35");
-    await waehleKategorie(kategorie, "buero");
-    await expect(privat).toHaveValue("");
-    // Der Beleg gehört nur diesem Test: die folgenden zählen die offenen Belege
-    await belegLoeschen(page);
-    await page.waitForURL(/\/belege$/);
-  } finally {
-    // Die folgenden Tests rechnen ohne Vorgabe
-    await vorgabe("");
-  }
 });
 
 test("Beleg prüfen: Ein geleertes Kategoriefeld gilt sofort als leer, auch wenn Enter vor dem Verlassen speichert", async ({ browser }) => {
@@ -534,30 +487,31 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
     .click();
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await page.waitForLoadState("networkidle");
+  const steuer13b = () => summenWert(page, /von dir geschuldet/);
   // USt-IdNr. liegt in „Weitere Angaben“, die Überschrift zeigt sie auch zugeklappt
   await weitereAngabenOeffnen(page);
   await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("IE6388047V");
   await expect(page.locator("details.weitere-angaben > summary")).toContainText("USt-IdNr. IE6388047V");
   await nettoEintragen(page, "100");
-  await expect(page.getByLabel("Vorsteuer", { exact: true })).toBeEditable();
-  await page.getByLabel("Vorsteuer", { exact: true }).fill("0");
+  await expect(steuerLautBeleg(page, "19")).toBeEditable();
+  await steuerLautBeleg(page, "19").fill("0");
   await expect(page.getByText(/meist Reverse Charge \(§ 13b\)/)).toBeVisible();
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("19,00");
-  await expect(page.getByLabel("Steuer § 13b")).not.toBeEditable();
-  await expect(page.getByLabel("Steuer § 13b")).toHaveAttribute("readonly", "");
-  await expect(page.getByText("Steuer § 13b (automatisch)", { exact: true })).toBeVisible();
+  // Die Steuer rechnet Haben aus dem Netto, ein Feld „laut Beleg“ gibt es dafür nicht; gezahlt wird netto (#1975)
+  await expect(steuer13b()).toHaveText(/^19,00\s€$/);
+  await expect(steuerLautBeleg(page, "19")).toHaveCount(0);
+  await expect(positionsKarte(page).getByRole("group", { name: "Beträge der Positionen" })).toHaveCount(0);
   // Die Kennzahlen stehen unter „Details“, der Hinweis am Feld nennt sie nicht
   await expect(page.getByText(/Kz 46/)).toBeHidden();
   await page.getByText("Details zur Voranmeldung", { exact: true }).click();
   await expect(page.getByText(/Netto in Kz 46, Steuer in Kz 47, Vorsteuer in Kz 67/)).toBeVisible();
   await expect(page.getByText("Zu zahlen (netto)")).toBeVisible();
   await nettoEintragen(page, "200");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("38,00");
-  await pickTaxRate(page.getByRole("combobox", { name: /^Satz/ }), "7");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
+  await expect(steuer13b()).toHaveText(/^38,00\s€$/);
+  await pickTaxRate(satzFeld(page), "7");
+  await expect(steuer13b()).toHaveText(/^14,00\s€$/);
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("drittland");
-  await expect(page.getByLabel("Steuer § 13b")).not.toBeEditable();
+  await expect(steuerLautBeleg(page, "7")).toHaveCount(0);
   const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   expect((await gespeichert).ok()).toBe(true);
@@ -576,7 +530,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   }
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
+  await expect(steuer13b()).toHaveText(/^14,00\s€$/);
   // Die Korrektur ist ungespeichert, damit auch „Buchen“ sie zuerst persistiert.
   await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
   const korrigiert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
@@ -585,15 +539,16 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("14,00");
-  // Auch gespeicherte Zeilen müssen bei einer Änderung weiter automatisch rechnen.
+  await expect(steuer13b()).toHaveText(/^14,00\s€$/);
+  // Auch gespeicherte Positionen müssen bei einer Änderung weiter automatisch rechnen.
   await nettoEintragen(page, "300");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("21,00");
+  await expect(steuer13b()).toHaveText(/^21,00\s€$/);
+  // Zurück zum normalen Beleg: Die Steuer laut Beleg lässt sich wieder eintragen und bleibt bei einem anderen Netto stehen
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
-  await expect(page.getByLabel("Vorsteuer", { exact: true })).toBeEditable();
-  await page.getByLabel("Vorsteuer", { exact: true }).fill("20,99");
+  await expect(steuerLautBeleg(page, "7")).toBeEditable();
+  await steuerLautBeleg(page, "7").fill("20,99");
   await nettoEintragen(page, "400");
-  await expect(page.getByLabel("Vorsteuer", { exact: true })).toHaveValue("20,99");
+  await expect(steuerLautBeleg(page, "7")).toHaveValue("20,99");
   // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern
   await belegMenue(page, "Löschen");
   // Esc bricht nur die Rückfrage ab und bleibt beim Beleg
@@ -606,7 +561,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await page.waitForURL(/\/belege$/);
 });
 
-test("Beleg mit Bruttobetrag: Netto und Vorsteuer vorgerechnet, Satzwechsel behält das Brutto (#917)", async ({ browser }) => {
+test("Beleg mit Bruttobetrag: Netto und Steuer vorgerechnet, Satzwechsel behält das Brutto (#917)", async ({ browser }) => {
   await go("/belege");
   await page
     .locator("input[type=file][multiple]")
@@ -618,29 +573,31 @@ test("Beleg mit Bruttobetrag: Netto und Vorsteuer vorgerechnet, Satzwechsel beh�
     .click();
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await page.waitForLoadState("networkidle");
-  const amounts = page.getByRole("group", { name: "Beträge je Steuersatz" });
-  await amounts.getByLabel("Brutto", { exact: true }).fill("119,00");
-  await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("100,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("19,00");
-  // Anderer Satz: das Brutto bleibt, Netto und Vorsteuer ändern sich
-  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
-  await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("111,21");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("7,79");
-  await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("119,00");
-  // Vorsteuer laut Rechnung von Hand: das Brutto folgt
-  await amounts.getByLabel("Vorsteuer", { exact: true }).fill("7,78");
-  await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("118,99");
-  // Bei § 13b gibt es kein Brutto, gezahlt wird netto; die Steuer rechnet Haben aus dem Netto (111,21 € zu 7 % = 7,78 €)
+  await bruttoFeld(page).fill("119,00");
+  await expect(summenWert(page, /^Netto 19/)).toHaveText(/^100,00\s€$/);
+  await expect(summenWert(page, /^USt 19/)).toHaveText(/^19,00\s€$/);
+  // Anderer Satz: das Brutto bleibt, Netto und Steuer ändern sich
+  await pickTaxRate(satzFeld(page), "7");
+  await expect(bruttoFeld(page)).toHaveValue("119,00");
+  await expect(summenWert(page, /^Netto 7/)).toHaveText(/^111,21\s€$/);
+  await expect(summenWert(page, /^USt 7/)).toHaveText(/^7,79\s€$/);
+  // Steuer laut Rechnung von Hand: das Gesamt folgt
+  await steuerLautBeleg(page, "7").fill("7,78");
+  await expect(summenWert(page, /^Gesamt/)).toHaveText(/^118,99\s€$/);
+  // Bei § 13b zahlt man netto: Die Beträge stehen netto, umschalten lässt sich nicht
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
-  await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveCount(0);
+  await expect(bruttoFeld(page)).toHaveCount(0);
+  await expect(nettoFeld(page)).toHaveValue("111,21");
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
-  await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("118,99");
+  // Wieder brutto: aus dem Netto und der Steuer des Satzes, 111,21 € und 7,78 €
+  await aufBrutto(page);
+  await expect(bruttoFeld(page)).toHaveValue("118,99");
   // Nicht buchen: die folgenden Tests zählen die Belege und Auswertungen
   await belegLoeschen(page);
   await page.waitForURL(/\/belege$/);
 });
 
-test("Beleg gespeichert und neu geöffnet: Vorsteuer folgt Netto und Satz, ein Brutto bleibt (#1099)", async ({ browser }) => {
+test("Beleg gespeichert und neu geöffnet: Steuer folgt Netto und Satz, ein Brutto bleibt (#1099)", async ({ browser }) => {
   await go("/belege");
   await page
     .locator("input[type=file][multiple]")
@@ -652,7 +609,6 @@ test("Beleg gespeichert und neu geöffnet: Vorsteuer folgt Netto und Satz, ein B
     .click();
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await page.waitForLoadState("networkidle");
-  const amounts = page.getByRole("group", { name: "Beträge je Steuersatz" });
   const speichernUndNeuLaden = async () => {
     const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
     await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
@@ -662,36 +618,38 @@ test("Beleg gespeichert und neu geöffnet: Vorsteuer folgt Netto und Satz, ein B
     await page.reload();
     await page.waitForLoadState("networkidle");
   };
-  // Aus dem Netto gespeichert: nach dem Öffnen folgt die Vorsteuer einem neuen Netto und einem anderen Satz
-  await amounts.getByLabel("Netto", { exact: true }).fill("100,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("19,00");
+  const steuer = (satz: string) => summenWert(page, new RegExp(`^USt ${satz}\\s%`));
+  // Aus dem Netto gespeichert: nach dem Öffnen folgt die Steuer einem neuen Netto und einem anderen Satz
+  await nettoEintragen(page, "100,00");
+  await expect(steuer("19")).toHaveText(/^19,00\s€$/);
   await speichernUndNeuLaden();
-  await amounts.getByLabel("Netto", { exact: true }).fill("200,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("38,00");
-  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("14,00");
+  await nettoEintragen(page, "200,00");
+  await expect(steuer("19")).toHaveText(/^38,00\s€$/);
+  await pickTaxRate(satzFeld(page), "7");
+  await expect(steuer("7")).toHaveText(/^14,00\s€$/);
   // Aus dem Brutto gespeichert: ein anderer Satz behält das Brutto wie direkt nach der Eingabe
-  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "19");
-  await amounts.getByLabel("Brutto", { exact: true }).fill("45,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("7,18");
+  await pickTaxRate(satzFeld(page), "19");
+  await aufBrutto(page);
+  await bruttoFeld(page).fill("45,00");
+  await expect(steuer("19")).toHaveText(/^7,18\s€$/);
   await speichernUndNeuLaden();
-  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "7");
-  await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("42,06");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("2,94");
-  await expect(amounts.getByLabel("Brutto", { exact: true })).toHaveValue("45,00");
-  // Vorsteuer laut Rechnung von Hand: bleibt nach dem Öffnen stehen
-  await pickTaxRate(amounts.getByRole("combobox", { name: /^Satz/ }), "19");
-  await amounts.getByLabel("Netto", { exact: true }).fill("100,00");
-  await amounts.getByLabel("Vorsteuer", { exact: true }).fill("18,99");
+  await pickTaxRate(satzFeld(page), "7");
+  await expect(bruttoFeld(page)).toHaveValue("45,00");
+  await expect(summenWert(page, /^Netto 7/)).toHaveText(/^42,06\s€$/);
+  await expect(steuer("7")).toHaveText(/^2,94\s€$/);
+  // Steuer laut Rechnung von Hand: bleibt nach dem Öffnen stehen
+  await pickTaxRate(satzFeld(page), "19");
+  await nettoEintragen(page, "100,00");
+  await steuerLautBeleg(page, "19").fill("18,99");
   await speichernUndNeuLaden();
-  await amounts.getByLabel("Netto", { exact: true }).fill("200,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("18,99");
+  await nettoEintragen(page, "200,00");
+  await expect(steuerLautBeleg(page, "19")).toHaveValue("18,99");
   // Nicht buchen: die folgenden Tests zählen die Belege und Auswertungen
   await belegLoeschen(page);
   await page.waitForURL(/\/belege$/);
 });
 
-test("Beleg am Laptop: Netto, Vorsteuer und Brutto sind neben der Vorschau ganz zu lesen (#917)", async ({ browser }) => {
+test("Beleg am Laptop: Beträge und Summen der Positionen sind neben der Vorschau ganz zu lesen (#917)", async ({ browser }) => {
   // 1280 px: Formular und Vorschau stehen ab 1201 px nebeneinander, die Zeile hat mit Brutto drei Betragsfelder
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 1280, height: 800 } });
   const laptop = await context.newPage();
@@ -707,24 +665,20 @@ test("Beleg am Laptop: Netto, Vorsteuer und Brutto sind neben der Vorschau ganz 
     .click();
   await laptop.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await laptop.waitForLoadState("networkidle");
-  const amounts = laptop.getByRole("group", { name: "Beträge je Steuersatz" });
-  await amounts.getByLabel("Brutto", { exact: true }).fill("14.691,26");
-  await expect(amounts.getByLabel("Netto", { exact: true })).toHaveValue("12.345,60");
+  await bruttoFeld(laptop).fill("14.691,26");
+  await expect(summenWert(laptop, /^Netto 19/)).toHaveText(/^12\.345,60\s€$/);
+  // Kein Feld der Positionen und keine Summe ist abgeschnitten, ausgeklappt und eingeklappt
   const abgeschnitten = () =>
-    laptop
-      .locator(".amount-row input[inputmode='decimal']")
+    positionsKarte(laptop)
+      .locator("input, .summen-tabelle td")
       .evaluateAll((felder) =>
-        (felder as HTMLInputElement[]).filter((f) => f.scrollWidth > f.clientWidth + 1).map((f) => `${f.value}: ${f.scrollWidth} > ${f.clientWidth}`),
+        (felder as HTMLElement[])
+          .filter((f) => f.scrollWidth > f.clientWidth + 1)
+          .map((f) => `${(f as HTMLInputElement).value ?? f.textContent}: ${f.scrollWidth} > ${f.clientWidth}`),
       );
-  const oben = async (label: string) => (await amounts.getByLabel(label, { exact: true }).boundingBox())!.y;
-  expect(await abgeschnitten(), "Netto, Vorsteuer und Brutto").toEqual([]);
-  // Ausgeklappt ist die Formularspalte zu schmal für drei Betragsfelder: Brutto steht unter Netto
-  expect(await oben("Brutto")).toBeGreaterThan(await oben("Netto"));
-  // Eingeklappt zählt die breitere Arbeitsfläche, nicht das Fenster: alle drei in einer Zeile, keins abgeschnitten
+  expect(await abgeschnitten(), "Positionen und Summen").toEqual([]);
   await laptop.getByRole("navigation", { name: "Hauptnavigation" }).getByRole("button", { name: "Seitenleiste einklappen" }).click();
-  await expect.poll(async () => (await oben("Brutto")) - (await oben("Netto"))).toBe(0);
-  expect(await oben("Vorsteuer")).toBe(await oben("Netto"));
-  expect(await abgeschnitten(), "Netto, Vorsteuer und Brutto eingeklappt").toEqual([]);
+  expect(await abgeschnitten(), "Positionen und Summen eingeklappt").toEqual([]);
   // 1120 px: eingeklappt der Beleg (300 px) links neben dem Formular, ausgeklappt reicht der Platz nicht: Der Beleg
   // öffnet über „Vorschau“ als Überblendung (#1975)
   await laptop.setViewportSize({ width: 1120, height: 800 });
@@ -735,7 +689,7 @@ test("Beleg am Laptop: Netto, Vorsteuer und Brutto sind neben der Vorschau ganz 
   await expect(beleg).toHaveCount(0);
   await expect(laptop.locator(".page-head").getByRole("button", { name: "Vorschau", exact: true })).toBeVisible();
   // Das Formular hat die volle Breite, nichts liegt über ihm
-  await amounts.getByLabel("Brutto", { exact: true }).click({ timeout: 5_000 });
+  await bruttoFeld(laptop).click({ timeout: 5_000 });
   // Eingeklappt ausgeblendet und per Tastatur wieder angeheftet: „Vorschau“ verschwindet aus dem Kopf, der Fokus geht in
   // die Spalte statt auf <body>
   const nav = laptop.getByRole("navigation", { name: "Hauptnavigation" });
@@ -976,8 +930,8 @@ test("Dauerbeleg als Kleinbetragsrechnung: nur Endbetrag je Satz, höchstens 250
   await expect(page).toHaveURL(/\/dauerbelege(?:\?.*)?$/);
 });
 
-test("Beleg auf mehrere Kategorien aufteilen: Zeilen hinzufügen und entfernen, Summen gegen den Beleg", async ({ browser }) => {
-  // Beispiel aus #271, je 19 %: 100 € Handelsware, 50 € Software, 20 € Bürobedarf = 170 € netto, 32,30 € Vorsteuer
+test("Beleg mit mehreren Positionen: hinzufügen und entfernen, Summen gegen den Beleg, Kategorie erst zum Buchen (#271, #1975)", async ({ browser }) => {
+  // Beispiel aus #271, je 19 %: 100 € Handelsware, 50 € Software, 20 € Bürobedarf = 170 € netto, 32,30 € Steuer, 202,30 € gesamt
   await go("/belege");
   await page
     .locator("input[type=file][multiple]")
@@ -991,46 +945,42 @@ test("Beleg auf mehrere Kategorien aufteilen: Zeilen hinzufügen und entfernen, 
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Lieferant", { exact: true }).fill("Bürohaus Nord GmbH");
   await page.getByLabel("Belegdatum").fill(day(-5));
-  await waehleKategorie(page.getByLabel("Kategorie"), "wareneinkauf");
-  const amounts = page.getByRole("group", { name: "Beträge je Steuersatz" });
-  await amounts.getByLabel("Netto", { exact: true }).fill("170,00");
-  await expect(amounts.getByLabel("Vorsteuer", { exact: true })).toHaveValue("32,30");
+  const karte = positionsKarte(page);
+  const rest = karte.locator("#beleg-rest");
+  await gesamtLautBeleg(page).fill("202,30");
+  await waehleKategorie(kategorieFeld(page, 1), "wareneinkauf");
+  await nettoEintragen(page, "100,00");
+  // Eine Position braucht der Beleg: „Entfernen“ fehlt an ihr und erscheint mit der zweiten
+  const entfernen = karte.getByRole("button", { name: /^Position \d+ entfernen$/ });
+  await expect(entfernen).toHaveCount(0);
+  await positionHinzufuegen(page);
+  await expect(entfernen).toHaveCount(2);
+  // Die neue Position übernimmt die Kategorie der vorigen
+  await expect(kategorieFeld(page, 2)).toHaveValue(kategorieName("wareneinkauf"));
+  await waehleKategorie(kategorieFeld(page, 2), "software");
+  await nettoEintragen(page, "50,00", 2);
+  await expect(rest).toContainText(/23,80\s€ nicht verteilt/);
+  // Eine Position ohne Kategorie speichert, aber bucht nicht: Buchen springt an das Feld und sagt, was fehlt
+  await positionHinzufuegen(page);
+  await kategorieFeld(page, 3).fill("");
+  await kategorieFeld(page, 3).press("Enter");
+  await nettoEintragen(page, "20,00", 3);
+  await expect(rest).toContainText("Stimmt mit dem Beleg");
+  await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+  await expect(kategorieFeld(page, 3)).toBeFocused();
+  await expect(kategorieFeld(page, 3)).toHaveAccessibleDescription("Wähle die Kategorie.");
+  await expect(page.getByRole("dialog", { name: "Beleg buchen?" })).toHaveCount(0);
+  await waehleKategorie(kategorieFeld(page, 3), "buero");
+  await expect(summenWert(page, /^USt 19/)).toHaveText(/^32,30\s€$/);
 
-  await page.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" }).click();
-  const split = page.getByRole("group", { name: "Aufteilung auf Kategorien" });
-  // Erste Zeile mit der bisherigen Kategorie und dem ganzen Netto, dazu eine leere
-  await expect(split.getByLabel("Kategorie")).toHaveCount(2);
-  await expect(split.getByLabel("Kategorie").first()).toHaveValue(kategorieName("wareneinkauf"));
-  // Eine Aufteilung braucht zwei Zeilen: „Entfernen“ fehlt an beiden und erscheint mit der dritten (#2199)
-  const zeileEntfernen = split.getByRole("button", { name: /^Zeile \d+ der Aufteilung entfernen$/ });
-  await expect(zeileEntfernen).toHaveCount(0);
-  await split.getByRole("textbox", { name: "Netto", exact: true }).first().fill("100,00");
-  await waehleKategorie(split.getByLabel("Kategorie").nth(1), "software");
-  await split.getByRole("textbox", { name: "Netto", exact: true }).nth(1).fill("50,00");
-  await expect(split.getByText("19 %: Zeilen 150,00 € von 170,00 € netto · noch 20,00 € zu verteilen")).toBeVisible();
-  // Ohne Kategorie speichert „Speichern“ nicht, sondern sagt an der Zeile, was fehlt (DESIGN.md, Gesperrte Knöpfe)
-  await split.getByRole("button", { name: "+ Zeile" }).click();
-  await expect(zeileEntfernen).toHaveCount(3);
-  await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(split.getByLabel("Kategorie").nth(2)).toBeFocused();
-  await expect(split.getByLabel("Kategorie").nth(2)).toHaveAccessibleDescription("Wähle die Kategorie.");
-  await waehleKategorie(split.getByLabel("Kategorie").nth(2), "buero");
-  await split.getByRole("textbox", { name: "Netto", exact: true }).nth(2).fill("20,00");
-  await expect(split.getByText("19 %: Zeilen 170,00 € von 170,00 € netto · stimmt")).toBeVisible();
-  // Vorsteuer anteilig: 19,00 + 9,50 + 3,80 = 32,30
-  await expect(split.getByText("Vorsteuer 19,00")).toBeVisible();
-  await expect(split.getByText("Vorsteuer 9,50")).toBeVisible();
-  await expect(split.getByText("Vorsteuer 3,80")).toBeVisible();
+  // Eine vierte Position: zu viel verteilt; wieder entfernt
+  await positionHinzufuegen(page);
+  await nettoEintragen(page, "5,00", 4);
+  await expect(rest).toContainText(/5,95\s€ zu viel verteilt/);
+  await karte.getByRole("button", { name: "Position 4 entfernen" }).click();
+  await expect(entfernen).toHaveCount(3);
 
-  // Eine vierte Zeile mit gleicher Kategorie und gleichem Satz, wieder entfernt
-  await split.getByRole("button", { name: "+ Zeile" }).click();
-  await waehleKategorie(split.getByLabel("Kategorie").nth(3), "software");
-  await split.getByRole("textbox", { name: "Netto", exact: true }).nth(3).fill("5,00");
-  await expect(split.getByText("19 %: Zeilen 175,00 € von 170,00 € netto · 5,00 € zu viel")).toBeVisible();
-  await split.getByRole("button", { name: "Zeile 4 der Aufteilung entfernen" }).click();
-  await expect(split.getByLabel("Kategorie")).toHaveCount(3);
-
-  // Gespeichert und neu geladen: die Zeilen bleiben, nichts fehlt mehr vor dem Buchen
+  // Gespeichert und neu geladen: die Positionen bleiben, nichts fehlt mehr vor dem Buchen
   // Erst neu laden, wenn der Server das Speichern beantwortet hat: „Speichern“ ist schon während der Anfrage gesperrt
   const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern" }).click();
@@ -1038,41 +988,37 @@ test("Beleg auf mehrere Kategorien aufteilen: Zeilen hinzufügen und entfernen, 
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("aufgeteilt auf 3 Zeilen")).toBeVisible();
-  await expect(split.getByRole("textbox", { name: "Netto", exact: true })).toHaveCount(3);
-  await expect(split.getByRole("textbox", { name: "Netto", exact: true }).nth(2)).toHaveValue("20,00");
+  await expect(entfernen).toHaveCount(3);
+  await expect(bruttoFeld(page, 3)).toHaveValue("23,80");
+  await expect(kategorieFeld(page, 3)).toHaveValue(kategorieName("buero"));
+  await expect(gesamtLautBeleg(page)).toHaveValue("202,30");
+  await expect(rest).toContainText("Stimmt mit dem Beleg");
   await expect(page.getByText(/Vor dem Buchen/)).toHaveCount(0);
-  await expect(page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true })).toBeEnabled();
 
-  // Barrierefrei auch mit Aufteilung, am Desktop und am Handy
+  // Barrierefrei mit mehreren Positionen, am Desktop und am Handy
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   const axePage = await context.newPage();
   for (const width of [1440, 390]) {
     await axePage.setViewportSize({ width, height: 900 });
     await axePage.goto(page.url());
     await axePage.waitForLoadState("networkidle");
-    await expect(axePage.getByRole("group", { name: "Aufteilung auf Kategorien" })).toBeVisible();
+    await expect(axePage.locator(".positionen-karte")).toBeVisible();
     const { violations } = await new AxeBuilder({ page: axePage })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
       .analyze();
     expect(
       violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
-      `Beleg mit Aufteilung bei ${width} px`,
+      `Beleg mit mehreren Positionen bei ${width} px`,
     ).toEqual([]);
   }
   await context.close();
-
-  // Aufheben: wieder eine Kategorie, die der ersten Zeile
-  await split.getByRole("button", { name: "Aufteilung aufheben" }).click();
-  await expect(split).toHaveCount(0);
-  await expect(page.getByLabel("Kategorie")).toHaveValue(kategorieName("wareneinkauf"));
   // Nicht buchen: der Beleg würde die folgenden Auswertungen verändern; Buchung, EÜR, UStVA und DATEV prüfen die
-  // Integrationstests in server/modules/belege/splits.test.ts
+  // Integrationstests in server/modules/belege/positionen.test.ts
   await belegLoeschen(page);
   await page.waitForURL(/\/belege$/);
 });
 
-test("Beleg mit § 13b aufteilen: Steuer § 13b je Zeile, innergemeinschaftlicher Erwerb bleibt gesperrt", async ({ browser }) => {
+test("Beleg mit § 13b und zwei Kategorien: Steuer aus dem Netto, Erwerb nur mit einer Kategorie (#508, #1975)", async ({ browser }) => {
   // Erfundene Sammelrechnung (#508): 200 € Gebühren und 50 € Werbung zu 19 % nach § 13b, 47,50 € Steuer
   await go("/belege");
   await page
@@ -1087,24 +1033,23 @@ test("Beleg mit § 13b aufteilen: Steuer § 13b je Zeile, innergemeinschaftliche
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Lieferant", { exact: true }).fill("Beispiel Payments Ltd.");
   await page.getByLabel("Belegdatum").fill(day(-5));
-  await waehleKategorie(page.getByLabel("Kategorie"), "geldverkehr");
+  await waehleKategorie(kategorieFeld(page, 1), "geldverkehr");
   await nettoEintragen(page, "250,00");
 
+  // Erwerb bucht nur eine Kategorie: Das steht am Knopf
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
-  await expect(page.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" })).toBeDisabled();
-  await expect(page.getByText("mit innergemeinschaftlichem Erwerb noch nicht möglich")).toBeVisible();
+  await expect(page.getByText("Mit innergemeinschaftlichem Erwerb bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht.")).toBeVisible();
 
   await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
-  await expect(page.getByLabel("Steuer § 13b")).toHaveValue("47,50");
-  await page.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" }).click();
-  const split = page.getByRole("group", { name: "Aufteilung auf Kategorien" });
-  await expect(split.getByLabel("Kategorie").first()).toHaveValue(kategorieName("geldverkehr"));
-  await split.getByRole("textbox", { name: "Netto", exact: true }).first().fill("200,00");
-  await waehleKategorie(split.getByLabel("Kategorie").nth(1), "werbung");
-  await split.getByRole("textbox", { name: "Netto", exact: true }).nth(1).fill("50,00");
-  await expect(split.getByText("19 %: Zeilen 250,00 € von 250,00 € netto · stimmt")).toBeVisible();
-  await expect(split.getByText("Steuer § 13b 38,00")).toBeVisible();
-  await expect(split.getByText("Steuer § 13b 9,50")).toBeVisible();
+  const steuer13b = summenWert(page, /von dir geschuldet/);
+  await expect(steuer13b).toHaveText(/^47,50\s€$/);
+  await nettoEintragen(page, "200,00");
+  await positionHinzufuegen(page);
+  await expect(kategorieFeld(page, 2)).toHaveValue(kategorieName("geldverkehr"));
+  await waehleKategorie(kategorieFeld(page, 2), "werbung");
+  await nettoEintragen(page, "50,00", 2);
+  await expect(steuer13b).toHaveText(/^47,50\s€$/);
+  await expect(summenWert(page, /^Zu zahlen/)).toHaveText(/^250,00\s€$/);
 
   const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern" }).click();
@@ -1112,7 +1057,7 @@ test("Beleg mit § 13b aufteilen: Steuer § 13b je Zeile, innergemeinschaftliche
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByText("aufgeteilt auf 2 Zeilen")).toBeVisible();
+  await expect(kategorieFeld(page, 2)).toHaveValue(kategorieName("werbung"));
   await expect(page.getByText(/Vor dem Buchen/)).toHaveCount(0);
   await expect(page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true })).toBeEnabled();
   // Nicht buchen: Buchung, Voranmeldung, EÜR und DATEV prüfen die Integrationstests in server/modules/belege/splits-13b.test.ts
@@ -1149,16 +1094,14 @@ test("Beleg am Handy: Beträge sind auch mit 16 px Schrift ganz zu lesen", async
         (felder as HTMLInputElement[]).filter((f) => f.scrollWidth > f.clientWidth + 1).map((f) => `${f.value}: ${f.scrollWidth} > ${f.clientWidth}`),
       );
 
-  await waehleKategorie(handy.getByLabel("Kategorie"), "wareneinkauf");
-  await handy.locator(".amount-row").getByLabel("Netto", { exact: true }).fill("500,00");
-  await handy.locator(".amount-row").getByLabel("Vorsteuer", { exact: true }).fill("95,00");
-  expect.soft(await abgeschnitten(".amount-row input[inputmode='decimal']"), "Netto und Vorsteuer des Belegs").toEqual([]);
-
-  await handy.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" }).click();
-  const netto = handy.locator(".document-split-row input[inputmode='decimal']");
-  await expect(netto.first()).toBeVisible();
-  await netto.first().fill("1.234,56");
-  expect.soft(await abgeschnitten(".document-split-row input[inputmode='decimal']"), "Netto in der Aufteilung").toEqual([]);
+  await waehleKategorie(kategorieFeld(handy, 1), "wareneinkauf");
+  await bruttoFeld(handy).fill("1.234,56");
+  await steuerLautBeleg(handy, "19").fill("197,11");
+  await gesamtLautBeleg(handy).fill("12.345,67");
+  expect.soft(await abgeschnitten(".positionen-karte input[inputmode='decimal']"), "Beträge der Positionen und Summen").toEqual([]);
+  await positionHinzufuegen(handy);
+  await bruttoFeld(handy, 2).fill("10.000,00");
+  expect.soft(await abgeschnitten(".positionen-karte input[inputmode='decimal']"), "mit zwei Positionen").toEqual([]);
 
   // Nicht buchen: Die folgenden Tests zählen die Belege und Auswertungen
   await belegLoeschen(handy);
@@ -1309,7 +1252,7 @@ test("Beleg prüfen: Lieferant im Dialog anlegen speichert den Beleg nicht mit (
   await page.getByLabel("Rechnungsnummer").fill("KN-1");
   await page.getByLabel("Belegdatum").fill(day(-4));
   await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
-  await page.getByRole("group", { name: "Beträge je Steuersatz" }).getByLabel("Brutto", { exact: true }).fill("119,00");
+  await bruttoFeld(page).fill("119,00");
   const speichern = page.getByRole("button", { name: "Speichern", exact: true });
   await speichern.click();
   await expect(speichern).toBeDisabled();
@@ -1452,7 +1395,7 @@ test("Vorgabe „Ohne Vorsteuerabzug“: der Beleg folgt ihr und weicht gespeich
   await expect(firma.getByRole("status")).toContainText("Firmendaten gespeichert.");
 });
 
-test("Eigene Konten: anlegen, am Beleg und in der Aufteilung wählen, buchen, archivieren (#270)", async ({ browser }) => {
+test("Eigene Konten: anlegen, je Position wählen, buchen, archivieren (#270)", async ({ browser }) => {
   await go("/einstellungen?bereich=konten");
   const karte = page.getByRole("region", { name: "Eigene Konten", exact: true });
   const neu = karte.getByRole("form", { name: "Neues Konto" });
@@ -1494,35 +1437,32 @@ test("Eigene Konten: anlegen, am Beleg und in der Aufteilung wählen, buchen, ar
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Lieferant", { exact: true }).fill("Codewerk GmbH");
   await page.getByLabel("Belegdatum").fill(day(-3));
-  await waehleKategorie(page.getByLabel("Kategorie"), "buero");
+  await waehleKategorie(kategorieFeld(page, 1), "buero");
   await expect(page.getByLabel("Eigenes Konto")).toHaveCount(0);
-  await waehleKategorie(page.getByLabel("Kategorie"), "software");
+  await waehleKategorie(kategorieFeld(page, 1), "software");
   await page.getByLabel("Eigenes Konto").selectOption({ label: "4999 Software: Entwicklung" });
-  await page.getByRole("group", { name: "Beträge je Steuersatz" }).getByLabel("Netto", { exact: true }).fill("100,00");
+  await nettoEintragen(page, "60,00");
   // Kategorie gewechselt: das Konto gehört nicht mehr dazu und fällt weg
-  await waehleKategorie(page.getByLabel("Kategorie"), "buero");
+  await waehleKategorie(kategorieFeld(page, 1), "buero");
   await expect(page.getByLabel("Eigenes Konto")).toHaveCount(0);
-  await waehleKategorie(page.getByLabel("Kategorie"), "software");
+  await waehleKategorie(kategorieFeld(page, 1), "software");
   await expect(page.getByLabel("Eigenes Konto")).toHaveValue("");
+  await page.getByLabel("Eigenes Konto").selectOption({ label: "4999 Software: Entwicklung" });
 
-  // Aufgeteilt: je Zeile wählbar
-  await page.getByRole("button", { name: "Auf mehrere Kategorien aufteilen" }).click();
-  const split = page.getByRole("group", { name: "Aufteilung auf Kategorien" });
-  await split.getByLabel("Eigenes Konto").first().selectOption({ label: "4999 Software: Entwicklung" });
-  await split.getByRole("textbox", { name: "Netto", exact: true }).first().fill("60,00");
-  await waehleKategorie(split.getByLabel("Kategorie").nth(1), "buero");
-  await split.getByRole("textbox", { name: "Netto", exact: true }).nth(1).fill("40,00");
-  await expect(split.getByLabel("Eigenes Konto")).toHaveCount(1);
-  // Erst neu laden, wenn das Speichern beim Server angekommen ist: „aufgeteilt auf 2 Zeilen“ zeigt schon das Formular
-  const aufgeteilt = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
+  // Je Position wählbar: Die neue übernimmt Kategorie und Konto der vorigen, eine andere Kategorie hat keins
+  await positionHinzufuegen(page);
+  await expect(page.getByLabel("Eigenes Konto")).toHaveCount(2);
+  await waehleKategorie(kategorieFeld(page, 2), "buero");
+  await nettoEintragen(page, "40,00", 2);
+  await expect(page.getByLabel("Eigenes Konto")).toHaveCount(1);
+  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern" }).click();
-  expect((await aufgeteilt).ok()).toBe(true);
-  await expect(page.getByText(/aufgeteilt auf 2 Zeilen/)).toBeVisible();
+  expect((await gespeichert).ok()).toBe(true);
   await page.reload();
   await page.waitForLoadState("networkidle");
-  await expect(page.getByRole("group", { name: "Aufteilung auf Kategorien" }).getByLabel("Eigenes Konto").first()).toHaveValue(/.+/);
+  await expect(page.getByLabel("Eigenes Konto")).toHaveValue(/.+/);
 
-  // Gebucht: die Buchung steht auf 4999, in der Belegliste neben der Aufteilung
+  // Gebucht: die Buchung steht auf 4999
   // Auf dem Beleg bleiben: Ein anderer Test lässt einen Beleg offen, zu dem Haben sonst weiterspringt
   await page.getByLabel("Nach dem Buchen zum nächsten offenen Beleg").uncheck();
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();

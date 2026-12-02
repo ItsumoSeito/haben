@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /*
  * Positionen im Belegformular (#1975): je Zeile Kategorie, Beschreibung, Betrag und Satz, benannt über die Nummer der
@@ -20,14 +20,27 @@ export const beschreibungFeld = (page: Page, n = 1): Locator => positionsKarte(p
 
 /** Die Beträge netto zeigen, falls umschaltbar */
 export async function aufNetto(page: Page): Promise<void> {
-  const netto = positionsKarte(page).getByRole("button", { name: "Netto", exact: true });
-  if ((await netto.count()) > 0 && (await netto.getAttribute("aria-pressed")) !== "true") await netto.click();
+  await umschalten(page, "Netto");
+}
+
+/** Klickt, bis der Knopf gedrückt ist: Direkt nach dem Laden kann ein Klick vor der Hydrierung verpuffen */
+async function umschalten(page: Page, name: "Brutto" | "Netto"): Promise<void> {
+  const knopf = positionsKarte(page).getByRole("button", { name, exact: true });
+  if ((await knopf.count()) === 0) return;
+  await expect(async () => {
+    if ((await knopf.getAttribute("aria-pressed")) !== "true") await knopf.click();
+    await expect(knopf).toHaveAttribute("aria-pressed", "true", { timeout: 1_000 });
+  }).toPass();
 }
 
 /** Netto der Position n eintragen; schaltet die Beträge dafür auf netto */
 export async function nettoEintragen(page: Page, text: string, n = 1, waehrung = "Euro"): Promise<void> {
-  await aufNetto(page);
-  await nettoFeld(page, n, waehrung).fill(text);
+  // Gleich nach dem Laden baut die Seite das Formular noch einmal auf; dann stünden die Beträge wieder brutto
+  await expect(async () => {
+    await aufNetto(page);
+    await nettoFeld(page, n, waehrung).fill(text, { timeout: 2_000 });
+    await expect(nettoFeld(page, n, waehrung)).toHaveValue(text, { timeout: 1_000 });
+  }).toPass();
 }
 
 /** Umsatzsteuer laut Beleg zu einem Satz, etwa „19“ oder „7“; leer folgt sie dem Netto der Positionen */
@@ -39,3 +52,19 @@ export const gesamtLautBeleg = (page: Page, waehrung = "Euro"): Locator => posit
 export async function positionHinzufuegen(page: Page): Promise<void> {
   await positionsKarte(page).getByRole("button", { name: "Position hinzufügen" }).click();
 }
+
+/** Die Beträge brutto zeigen */
+export async function aufBrutto(page: Page): Promise<void> {
+  await umschalten(page, "Brutto");
+}
+
+/** Spalte „Positionen“ einer Zeile der Summen, etwa /^Netto 19/, /^USt 7/ oder /^Gesamt/ */
+export const summenWert = (page: Page, zeile: RegExp): Locator =>
+  positionsKarte(page)
+    .locator(".summen-tabelle tr")
+    .filter({ has: page.locator("th", { hasText: zeile }) })
+    .locator("td")
+    .first();
+
+/** Satz der Position n */
+export const satzFeld = (page: Page, n = 1): Locator => positionsKarte(page).getByRole("combobox", { name: `Satz Position ${n}`, exact: true });

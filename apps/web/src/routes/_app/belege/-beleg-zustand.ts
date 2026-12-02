@@ -1,4 +1,4 @@
-import type { SelfAssessedTax } from "@haben/core";
+import { formatDecimal, type SelfAssessedTax } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, type FormEvent } from "react";
@@ -12,7 +12,7 @@ import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { saveDocument } from "../../../server/functions/documents.ts";
 import { type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
 import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN } from "./-beleg-pruefung.ts";
-import { aenderePosition, type Basis, type PositionState, wechsleBasis } from "./-beleg-positionen.ts";
+import { aenderePosition, type Basis, type PositionState, saetzeDerPositionen, wechsleBasis } from "./-beleg-positionen.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
 /** Zustand, Prüfung und Speichern des Belegformulars; Buchen, Löschen und die Knöpfe stehen in DocumentForm */
@@ -30,7 +30,9 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
     issues,
     data.amounts.map((a) => a.taxRate),
   );
-  const rowState = useDocumentRows(data);
+  // Alte Entwürfe können noch manuell eingegebene Steuer § 13b enthalten; festgeschriebene Beträge bleiben unverändert
+  const calculateInitialTax = !readOnly && !running && Boolean(doc.reverseCharge);
+  const rowState = useDocumentRows(data, calculateInitialTax);
   const { dirty, setDirty } = rowState;
   const { busy, notice, run } = useAction();
   // Gesperrt auch, solange gespeichert, gebucht oder neu ausgelesen wird: Danach baut die Seite das Formular mit dem neuen
@@ -136,10 +138,20 @@ function documentActions(fields: DocumentFields, rowState: DocumentRows, supplie
     }
   }
 
-  /** Brutto ↔ netto: Das Netto bleibt, die Felder zeigen den anderen Betrag */
+  /**
+   * Brutto ↔ netto: Das Netto bleibt, die Felder zeigen den anderen Betrag. Die Steuer je Satz bliebe dabei nicht immer
+   * gleich (brutto rechnet sie aus Brutto minus Netto, netto aus dem Netto); wo sie sich um Cents änderte, steht sie danach
+   * als Steuer laut Beleg, damit das Umschalten keinen Betrag ändert
+   */
   function chooseBasis(next: Basis) {
     if (next === basis) return;
-    setPositionen((prev) => wechsleBasis(prev, next));
+    const { positionen, steuerLautBeleg, setSteuerLautBeleg } = rowState;
+    const umgeschaltet = wechsleBasis(positionen, next);
+    const vorher = saetzeDerPositionen(positionen, steuerLautBeleg, basis);
+    const nachher = saetzeDerPositionen(umgeschaltet, steuerLautBeleg, next);
+    const halten = (vorher ?? []).filter((s) => !steuerLautBeleg[s.taxRate]?.trim() && nachher?.find((n) => n.taxRate === s.taxRate)?.tax !== s.tax);
+    if (halten.length > 0) setSteuerLautBeleg((prev) => ({ ...prev, ...Object.fromEntries(halten.map((s) => [s.taxRate, formatDecimal(s.tax)])) }));
+    setPositionen(umgeschaltet);
     setBasis(next);
   }
 

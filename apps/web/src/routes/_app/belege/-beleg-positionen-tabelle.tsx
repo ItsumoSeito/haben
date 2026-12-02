@@ -54,11 +54,21 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
       )}
       <PositionsListe f={f} data={data} />
       {!readOnly && (
-        <div>
-          <button type="button" className="btn btn-dashed" onClick={() => positionHinzufuegen(f)}>
+        <div className="positionen-hinzufuegen">
+          <button
+            type="button"
+            className="btn btn-dashed"
+            onClick={() => positionHinzufuegen(f)}
+            aria-describedby={nurEineKategorie(f) ? "nur-eine-kategorie" : undefined}
+          >
             <Icon name="plus" size={16} />
             Position hinzufügen
           </button>
+          {nurEineKategorie(f) && (
+            <span id="nur-eine-kategorie" className="small muted">
+              Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht.
+            </span>
+          )}
         </div>
       )}
       {category === "anlage" && <AnlageFelder f={f} data={data} />}
@@ -66,6 +76,10 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
     </fieldset>
   );
 }
+
+/** Innergemeinschaftlicher Erwerb und Fremdwährung buchen mit einer Kategorie (splitBookingIssues); null, wenn mehrere gehen */
+const nurEineKategorie = (f: DocumentFormState): string | null =>
+  f.reverseCharge === "ig_erwerb" ? "innergemeinschaftlichem Erwerb" : f.foreign ? "Fremdwährung" : null;
 
 /** Neue Zeile mit Kategorie, Konto und Satz der vorigen; der Fokus springt in ihr Kategoriefeld */
 function positionHinzufuegen(f: DocumentFormState) {
@@ -92,7 +106,7 @@ function PositionsListe({ f, data }: { f: DocumentFormState; data: Detail }) {
   // Verschieben erst ab zwei Positionen; ein Anteil zählt nicht mit
   const mitGriff = list.blocks.length > 1 && !f.readOnly;
   return (
-    <div className={mitGriff ? "positionen mit-griff" : "positionen"} role="group" aria-label="Positionen">
+    <div className={mitGriff ? "positionen mit-griff" : "positionen"}>
       <div className="position-row head" aria-hidden="true">
         <div />
         <div>Kategorie</div>

@@ -1511,6 +1511,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .position-anteil > .position-anteil-name { padding-left: 14px; border-left: 2px solid var(--line); }
 .positionen .sortable-block > .field { margin: 4px 0 8px var(--position-einzug); max-width: 360px; }
 .position-meldungen { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px var(--position-einzug); }
+.positionen-hinzufuegen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .positionen-basis { display: inline-flex; align-items: center; gap: 8px; }
 .positionen-basis .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
 @container (max-width: 560px) {

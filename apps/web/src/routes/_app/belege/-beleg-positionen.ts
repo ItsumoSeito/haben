@@ -155,23 +155,26 @@ export const lesbar = (positionen: readonly PositionState[]) => positionen.every
 export type SteuerLautBeleg = Record<number, string>;
 
 /**
- * Beträge je Satz aus den Positionen in Belegwährung: Netto summiert, Steuer laut Beleg, wo sie eingetragen ist, sonst aus
- * dem Netto. null, solange ein Betrag nicht lesbar ist.
+ * Beträge je Satz aus den Positionen in Belegwährung: Netto summiert, Steuer laut Beleg, wo sie eingetragen ist, sonst
+ * gerechnet. Brutto eingegeben ist das die Summe aus Brutto minus Netto, so ergeben 119,00 € zu 7 % auch 119,00 € (111,21 €
+ * und 7,79 €, nicht die 7,78 € aus dem Netto); netto eingegeben die Steuer aus dem Netto des Satzes. null, solange ein Betrag
+ * nicht lesbar ist.
  */
 export function saetzeDerPositionen(
   positionen: readonly PositionState[],
   steuer: SteuerLautBeleg,
+  basis: Basis,
 ): { taxRate: BasisPoints; net: Cents; tax: Cents; berechnet: Cents }[] | null {
   const zaehlen = gefuellt(positionen);
   if (!lesbar(zaehlen)) return null;
-  const korrektur = Object.entries(steuer).flatMap(([rate, text]) => {
-    const tax = text.trim() ? parseEuro(text) : null;
-    return tax === null ? [] : [{ taxRate: Number(rate), tax }];
+  const brutto = basis === "brutto" ? zaehlen.map((p) => lies(p.betrag)) : null;
+  if (brutto?.some((b) => b === null)) return null;
+  return betraegeAusPositionen(zaehlen.map((p) => ({ taxRate: p.taxRate, net: p.net! }))).map((s) => {
+    const berechnet = brutto ? zaehlen.reduce((summe, p, i) => (p.taxRate === s.taxRate ? summe + brutto[i]! - p.net! : summe), 0) : taxOf(s.net, s.taxRate);
+    const text = steuer[s.taxRate]?.trim();
+    const korrektur = text ? parseEuro(text) : null;
+    return { ...s, tax: korrektur ?? berechnet, berechnet };
   });
-  return betraegeAusPositionen(
-    zaehlen.map((p) => ({ taxRate: p.taxRate, net: p.net! })),
-    korrektur,
-  ).map((s) => ({ ...s, berechnet: taxOf(s.net, s.taxRate) }));
 }
 
 /** Rest zum Gesamt laut Beleg; null ohne Gesamt oder solange etwas nicht lesbar ist */
