@@ -29,7 +29,7 @@ const ERKLAERUNG: Record<SelfAssessedTax, { kurz: string; details: string }> = {
 };
 
 /** Die Wahl in der Liste, kurz; was sie heißt, steht darunter als Satz (Select, `description`) */
-const OPTIONEN: SelectOption[] = [
+export const UMSATZSTEUER_OPTIONEN: SelectOption[] = [
   { value: "", label: "Vom Lieferanten ausgewiesen", description: LIEFERANT_KURZ },
   { value: "eu", label: "§ 13b, EU-Leistung", description: "Reverse Charge: Die Steuer schuldest du selbst, bezahlt wird netto." },
   { value: "drittland", label: "§ 13b, Drittland-Leistung", description: "Reverse Charge: Die Steuer schuldest du selbst, bezahlt wird netto." },
@@ -67,7 +67,7 @@ export function BelegUmsatzsteuer({
           <Select
             {...control}
             value={value ?? ""}
-            options={OPTIONEN}
+            options={UMSATZSTEUER_OPTIONEN}
             disabled={disabled}
             onChange={(next) => onChange((next || null) as SelfAssessedTax | null)}
           />
