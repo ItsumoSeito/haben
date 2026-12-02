@@ -63,7 +63,7 @@ function useBelegdatenFields(doc: Detail["document"]) {
 }
 
 /** Vorsteuer, § 13b und Währung; dazu, ob „Weitere Angaben“ offen stehen */
-function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[]) {
+function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb: boolean) {
   // Leer = Firmenvorgabe, sonst wirtschaftlich zugeordneter Anteil mit bis zu zwei Nachkommastellen.
   const [vorsteuerAnteil, setVorsteuerAnteil] = useState(formatVorsteuerAnteil(doc.vorsteuerAnteil));
   // Gutschrift erstattet bereits Bezahltes (#786): die Vorsteuerminderung wartet auf den Ausgleich
@@ -87,7 +87,9 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
   const [exchangeRateGeladen] = useState(doc.exchangeRateSource === "ust" ? doc.exchangeRate : null);
   // „Weitere Angaben“ stehen offen, wo sie gebraucht werden: bei Fremdwährung (Kurs) und wenn ein Hinweis „Vor dem Buchen“ an
   // einem Feld darin liegt, etwa an der USt-IdNr. beim Erwerb
-  const [weitereOffen, setWeitereOffen] = useState(() => doc.currency !== "EUR" || issues.some((issue) => inWeitereAngaben(issue.feld)));
+  // Dazu bei anteiligem Vorsteuerabzug: Gilt laut Firmendaten keiner (ohne Vorsteuerabzug) oder steht am Beleg ein eigener
+  // Anteil, steht das Feld offen; sonst braucht es fast niemand (#433)
+  const [weitereOffen, setWeitereOffen] = useState(() => doc.currency !== "EUR" || issues.some((issue) => inWeitereAngaben(issue.feld)) || anteilWeichtAb);
   return {
     vorsteuerAnteil,
     setVorsteuerAnteil,
@@ -112,8 +114,8 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
 }
 
 /** Die Felder des Belegs außer den Positionen */
-export function useDocumentFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[]) {
-  return { ...useBelegdatenFields(doc), ...useSteuerFields(doc, issues, rates) };
+export function useDocumentFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb = false) {
+  return { ...useBelegdatenFields(doc), ...useSteuerFields(doc, issues, rates, anteilWeichtAb) };
 }
 
 export type DocumentFields = ReturnType<typeof useDocumentFields>;
@@ -130,13 +132,15 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
     const geladen = positionenAusDetail(data.positionen, fremd, basis);
     return geladen.length > 0 ? geladen : [neuePosition([], 1900)];
   });
-  // Steuer laut Beleg je Satz: nur wo sie von der gerechneten abweicht, sonst folgt sie dem Netto der Positionen
+  // Steuer laut Beleg je Satz: ausgelesen (KI, E-Rechnung) steht sie da, wie sie auf dem Beleg steht; von Hand erfasst nur,
+  // wo sie von der gerechneten abweicht, sonst folgt sie dem Netto der Positionen. Bei § 13b rechnet Haben sie immer
+  const ausBeleg = doc.extractedBy !== null && doc.extractedBy !== "manuell";
   const [steuerLautBeleg, setSteuerLautBeleg] = useState<SteuerLautBeleg>(() =>
     Object.fromEntries(
       amounts.flatMap((a) => {
         const net = fremd ? (a.originalNet ?? 0) : a.net;
         const tax = fremd ? (a.originalTax ?? 0) : a.tax;
-        return !doc.reverseCharge && tax !== taxOf(net, a.taxRate) ? [[a.taxRate, formatDecimal(tax)]] : [];
+        return !doc.reverseCharge && (ausBeleg || tax !== taxOf(net, a.taxRate)) ? [[a.taxRate, formatDecimal(tax)]] : [];
       }),
     ),
   );
@@ -148,6 +152,11 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   const [gesamt, setGesamt] = useState(doc.statedGross === null ? "" : formatDecimal(doc.statedGross));
   // Altbestand mit § 13b: Die frühere Maske ließ die selbst geschuldete Steuer von Hand ändern; Haben rechnet sie neu, und
   // der Beleg gilt als geändert, damit auch „Buchen“ sie zuerst speichert
+  // Was die Auslesung (KI, E-Rechnung) in „laut Beleg“ geschrieben hat; solange es unverändert dasteht, ist es markiert.
+  // Nur, solange seit der Auslesung niemand gespeichert hat: Danach kann ein Wert ebenso von Hand stammen
+  const [ausgelesen] = useState(() =>
+    ausBeleg && unberuehrt(data) ? { gesamt: doc.statedGross === null ? null : formatDecimal(doc.statedGross), steuer: steuerLautBeleg } : null,
+  );
   const [dirty, setDirty] = useState(
     () => calculateInitialTax && amounts.some((a) => (fremd ? (a.originalTax ?? 0) : a.tax) !== taxOf(fremd ? (a.originalNet ?? 0) : a.net, a.taxRate)),
   );
@@ -162,9 +171,16 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
     setVorsteuerAnteile,
     gesamt,
     setGesamt,
+    ausgelesen,
     dirty,
     setDirty,
   };
 }
 
 export type DocumentRows = ReturnType<typeof useDocumentRows>;
+
+/** Seit der Auslesung nicht gespeichert: Die Zeit der letzten Änderung liegt höchstens eine Minute nach der Auslesung */
+function unberuehrt(data: Pick<Detail, "document" | "extractedAt">): boolean {
+  if (!data.extractedAt) return true;
+  return new Date(data.document.updatedAt).getTime() - new Date(data.extractedAt).getTime() <= 60_000;
+}

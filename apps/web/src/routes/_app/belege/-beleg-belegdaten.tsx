@@ -4,9 +4,14 @@ import { formatDayMonth } from "../../../lib/format.ts";
 import { Field } from "../../../components/Field.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
-import { BelegWeitereAngaben } from "./-beleg-weitere-angaben.tsx";
+import { BelegWeitereAngaben, Leistung } from "./-beleg-weitere-angaben.tsx";
+import { Bezahlung } from "./-beleg-bezahlung.tsx";
+import { BelegUmsatzsteuer } from "../../../components/BelegUmsatzsteuer.tsx";
 
-/** Erste Karte des Belegformulars: Lieferant, Rechnungsnummer, Datum und weitere Angaben; die Kontierung steht in den Positionen */
+/**
+ * Erste Karte des Belegformulars (#1975): Lieferant und Rechnungsnummer, Belegdatum und Leistung, Fälligkeit und Bezahlung,
+ * Umsatzsteuer, darunter „Weitere Angaben“; die Kontierung steht in den Positionen
+ */
 export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) {
   const { fieldsDisabled, invoiceNumber, setInvoiceNumber, documentDate, setDocumentDate, touch } = f;
   return (
@@ -15,14 +20,20 @@ export function Belegdaten({ f, data }: { f: DocumentFormState; data: Detail }) 
         <span>Belegdaten</span>
         <ExtractionSource data={data} running={f.running} />
       </legend>
-      <div className="form-grid">
+      <div className="belegdaten-grid">
         <Lieferant f={f} data={data} />
-        <Field label="Rechnungsnummer">
+        <Field label="Rechnungsnummer" className="bd-nummer">
           {(control) => <input {...control} value={invoiceNumber} onChange={(e) => touch(setInvoiceNumber)(e.target.value)} />}
         </Field>
-        <Field label="Belegdatum">
+        <Field label="Belegdatum" className="bd-datum">
           {(control) => <input {...control} type="date" value={documentDate} onChange={(e) => touch(setDocumentDate)(e.target.value)} />}
         </Field>
+        <Leistung f={f} />
+        <Field label="Fällig am" className="bd-faellig">
+          {(control) => <input {...control} type="date" value={f.dueDate} onChange={(e) => touch(f.setDueDate)(e.target.value)} />}
+        </Field>
+        <Bezahlung f={f} data={data} />
+        <BelegUmsatzsteuer value={f.reverseCharge} onChange={f.chooseReverseCharge} looksLikeReverseCharge={f.looksLikeReverseCharge} />
         <BelegWeitereAngaben f={f} data={data} />
       </div>
     </fieldset>
@@ -70,7 +81,7 @@ function Lieferant({ f, data }: { f: DocumentFormState; data: Detail }) {
   return (
     <>
       {/* Ein Feld für Name und Kontakt (#1253): Der Name darf frei stehen, eine Wahl aus den Kontakten verknüpft ihn */}
-      <Field label="Lieferant" hint={supplierContactId ? "Aus den Kontakten gewählt." : undefined}>
+      <Field label="Lieferant" className="bd-lieferant" hint={supplierContactId ? "Aus den Kontakten gewählt." : undefined}>
         {(control) => (
           <ContactCombobox
             {...control}

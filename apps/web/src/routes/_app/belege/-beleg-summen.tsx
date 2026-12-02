@@ -37,6 +37,12 @@ export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail })
           <GesamtZeile f={f} />
         </tbody>
       </table>
+      {((saetze ?? []).some((s) => istAusgelesen(f, s.taxRate)) || istAusgelesen(f, "gesamt")) && (
+        <p className="small muted summen-legende">
+          <span className="muster" aria-hidden="true" />
+          Gestrichelt und getönt: so ausgelesen, mit dem Beleg vergleichen.
+        </p>
+      )}
       <RestBox f={f} />
       {!readOnly && (
         <p className="small muted" style={{ margin: 0 }}>
@@ -44,9 +50,17 @@ export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail })
         </p>
       )}
       <AverageRateConfirmation f={f} issueText={data.issues.find((issue) => issue.feld === "averageTaxRateApplies")?.text} />
-      <InputTaxPreview f={f} />
     </div>
   );
+}
+
+/** Steht in „laut Beleg“ noch, was die Auslesung eingetragen hat? */
+function istAusgelesen(f: DocumentFormState, feld: number | "gesamt"): boolean {
+  const anfang = f.ausgelesen;
+  if (!anfang) return false;
+  if (feld === "gesamt") return anfang.gesamt !== null && f.gesamt === anfang.gesamt;
+  const text = anfang.steuer[feld];
+  return text !== undefined && f.steuerLautBeleg[feld] === text;
 }
 
 const betrag = (f: DocumentFormState, cents: Cents) => (f.foreign ? `${formatDecimal(cents)} ${f.currencyCode}` : formatEuro(cents));
@@ -70,7 +84,7 @@ function SatzZeilen({ f, satz }: { f: DocumentFormState; satz: { taxRate: BasisP
         ) : (
           <td className="num">
             <input
-              className="num summen-feld"
+              className={istAusgelesen(f, satz.taxRate) ? "num summen-feld ausgelesen" : "num summen-feld"}
               inputMode="decimal"
               aria-label={`Umsatzsteuer ${rate} laut Beleg`}
               value={steuerLautBeleg[satz.taxRate] ?? ""}
@@ -111,7 +125,7 @@ function GesamtZeile({ f }: { f: DocumentFormState }) {
       </td>
       <td className="num">
         <input
-          className="num summen-feld"
+          className={istAusgelesen(f, "gesamt") ? "num summen-feld ausgelesen" : "num summen-feld"}
           inputMode="decimal"
           aria-label={`Gesamt laut Beleg${foreign ? ` in ${f.currencyCode}` : " in Euro"}`}
           value={gesamt}
@@ -181,7 +195,7 @@ function RestBox({ f }: { f: DocumentFormState }) {
 }
 
 /** Vorschau der Vorsteuer mit Anteil je Satz; die Vorsteuer unbestätigter eigener Sätze steht als „Noch nicht abziehbar“ */
-function InputTaxPreview({ f }: { f: DocumentFormState }) {
+export function InputTaxPreview({ f }: { f: DocumentFormState }) {
   const { vorsteuerBeleg, category, touch, setVorsteuerAnteil, vorsteuerAnteile, setVorsteuerAnteile, setDirty, parsed, foreign, euroRows } = f;
   return (
     <VorsteuerAnteil

@@ -24,7 +24,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
-import { kategorieFeld, nettoEintragen, positionsKarte } from "./beleg-positionen.ts";
+import { bezahlungFeld, bezahlungWaehlen, kategorieFeld, nettoEintragen, positionsKarte } from "./beleg-positionen.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -723,7 +723,7 @@ test("Beleg: Kategorie und Bezahlung aus früheren Belegen des Lieferanten, mit 
   for (const n of [1, 2]) {
     await beleg(n);
     await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
-    await page.getByLabel("Privat bezahlt (Privateinlage)").check();
+    await bezahlungWaehlen(page, "privat");
     await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
     await bestaetigen(page, "Buchen");
     await page.waitForLoadState("networkidle");
@@ -736,11 +736,11 @@ test("Beleg: Kategorie und Bezahlung aus früheren Belegen des Lieferanten, mit 
   const heute = new Date().toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Berlin" });
   const kategorie = positionsKarte(page);
   await expect(kategorie).toContainText(new RegExp(`Bisher 2× als Telefon \\([0-9]{4}\\) gebucht, zuletzt am ${heute.replaceAll(".", "[.]")}`));
-  const bezahlung = page.getByRole("group", { name: "Bezahlung" });
+  const bezahlung = page.locator(".beleg-bezahlung");
   await expect(bezahlung).toContainText(`Bisher 2× privat bezahlt, zuletzt am ${heute}`);
-  await expect(bezahlung.getByLabel("Über das Geschäftskonto (Zuordnung beim Bankabgleich)")).toBeChecked();
+  await expect(bezahlungFeld(page)).toHaveText("Über das Geschäftskonto");
   await bezahlung.getByRole("button", { name: "übernehmen" }).click();
-  await expect(bezahlung.getByLabel("Privat bezahlt (Privateinlage)")).toBeChecked();
+  await expect(bezahlungFeld(page)).toHaveText("Privat bezahlt (Privateinlage)");
   await expect(bezahlung.getByRole("button", { name: "übernehmen" })).toBeHidden();
   await kategorie.getByRole("button", { name: "für Positionen ohne Kategorie übernehmen" }).click();
   await expect(kategorieFeld(page)).toHaveValue(kategorieName("telefon"));

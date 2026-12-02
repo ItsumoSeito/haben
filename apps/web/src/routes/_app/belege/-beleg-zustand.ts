@@ -29,6 +29,7 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
     doc,
     issues,
     data.amounts.map((a) => a.taxRate),
+    data.ohneVorsteuerabzug || doc.vorsteuerAnteil !== null || data.amounts.some((a) => a.vorsteuerAnteil !== null),
   );
   // Alte Entwürfe können noch manuell eingegebene Steuer § 13b enthalten; festgeschriebene Beträge bleiben unverändert
   const calculateInitialTax = !readOnly && !running && Boolean(doc.reverseCharge);

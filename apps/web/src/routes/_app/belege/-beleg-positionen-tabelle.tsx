@@ -1,10 +1,10 @@
 import { formatTaxRate, isCustomRate } from "@haben/core";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { BelegUmsatzsteuer } from "../../../components/BelegUmsatzsteuer.tsx";
 import { CategoryCombobox } from "../../../components/CategoryCombobox.tsx";
 import { EigenesKontoWahl, passendesKonto } from "../../../components/EigenesKontoWahl.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 import { PositionGriff } from "../../../components/PositionGriff.tsx";
 import { Segmented } from "../../../components/Segmented.tsx";
 import { TaxRateField } from "../../../components/TaxRateField.tsx";
@@ -28,7 +28,7 @@ const BASEN: { value: Basis; label: string; name: string }[] = [
 ];
 
 export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) {
-  const { fieldsDisabled, reverseCharge, looksLikeReverseCharge, chooseReverseCharge, basis, chooseBasis, category, readOnly } = f;
+  const { fieldsDisabled, reverseCharge, basis, chooseBasis, category, readOnly } = f;
   return (
     <fieldset className="card positionen-karte" disabled={fieldsDisabled} style={{ margin: 0 }}>
       <legend className="card-legend">
@@ -43,7 +43,6 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
           </span>
         )}
       </legend>
-      <BelegUmsatzsteuer value={reverseCharge} onChange={chooseReverseCharge} looksLikeReverseCharge={looksLikeReverseCharge} />
       <KategorieHinweis f={f} data={data} />
       {f.locked && !data.cancellation && data.cancellationIssues.length === 0 && (
         // Ein gebuchter Beleg ist gesperrt; statt die Felder stillschweigend zu sperren, sagt die Seite warum (#1112). Nur, wenn
@@ -89,6 +88,17 @@ function positionHinzufuegen(f: DocumentFormState) {
   document.querySelector<HTMLInputElement>(`[data-position="${neu.key}"] .position-kategorie input`)?.focus();
 }
 
+/** Neue Position direkt unter einer (und ihrem Privatanteil), mit ihrer Kategorie, ihrem Konto und Satz */
+function positionDarunter(f: DocumentFormState, key: number) {
+  const index = f.positionen.findIndex((x) => x.key === key);
+  let ende = index + 1;
+  while (ende < f.positionen.length && istAnteil(f.positionen[ende]!)) ende++;
+  const neu = neuePosition(f.positionen.slice(0, index + 1), 1900);
+  flushSync(() => f.setPositionen((prev) => [...prev.slice(0, ende), neu, ...prev.slice(ende)]));
+  f.setDirty(true);
+  document.querySelector<HTMLInputElement>(`[data-position="${neu.key}"] .position-kategorie input`)?.focus();
+}
+
 /** Ein Privatanteil gehört zum Block der Position davor */
 const anteilFolgt = (list: PositionState[], i: number) => istAnteil(list[i]!);
 
@@ -111,7 +121,10 @@ function PositionsListe({ f, data }: { f: DocumentFormState; data: Detail }) {
         <div />
         <div>Kategorie</div>
         <div>Beschreibung</div>
-        <div className="num">{reverseCharge || basis === "netto" ? "Netto" : "Brutto"}</div>
+        <div className="num">
+          {reverseCharge || basis === "netto" ? "Netto" : "Brutto"}
+          {f.foreign ? ` ${f.currencyCode}` : ""}
+        </div>
         <div>Satz</div>
         <div />
       </div>
@@ -208,13 +221,23 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
           allowCustom={!reverseCharge && !foreign && eigeneSaetze.length === 0}
           extra={eigeneSaetze}
         />
-        {betrieblich > 1 && !readOnly ? (
-          <button type="button" className="btn btn-ghost btn-icon btn-danger" aria-label={`Position ${nummer} entfernen`} onClick={entfernen}>
-            <Icon name="close" size={16} />
-          </button>
-        ) : (
-          <span className="btn-icon" aria-hidden="true" />
-        )}
+        <div className="position-aktionen">
+          {betrieblich > 1 && !readOnly ? (
+            <button type="button" className="btn btn-ghost btn-icon btn-danger" aria-label={`Position ${nummer} entfernen`} onClick={entfernen}>
+              <Icon name="trash" size={16} />
+            </button>
+          ) : (
+            <span className="btn-icon" aria-hidden="true" />
+          )}
+          {!readOnly && (
+            <MoreActionsMenu
+              label={`Mehr zu Position ${nummer}`}
+              ghost
+              schwebend
+              items={[{ key: "darunter", label: "Position darunter einfügen", icon: "plus", onSelect: () => positionDarunter(f, p.key) }]}
+            />
+          )}
+        </div>
       </div>
       <EigenesKontoWahl
         accounts={data.ownAccounts}

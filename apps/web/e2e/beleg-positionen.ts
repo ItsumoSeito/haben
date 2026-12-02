@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { pickOption } from "./pick-option.ts";
 
 /*
  * Positionen im Belegformular (#1975): je Zeile Kategorie, Beschreibung, Betrag und Satz, benannt über die Nummer der
@@ -68,3 +69,24 @@ export const summenWert = (page: Page, zeile: RegExp): Locator =>
 
 /** Satz der Position n */
 export const satzFeld = (page: Page, n = 1): Locator => positionsKarte(page).getByRole("combobox", { name: `Satz Position ${n}`, exact: true });
+
+const UMSATZSTEUER = {
+  "": "Vom Lieferanten ausgewiesen",
+  eu: "§ 13b, EU-Leistung",
+  drittland: "§ 13b, Drittland-Leistung",
+  ig_erwerb: "Erwerb aus der EU (§ 1a)",
+} as const;
+
+export const umsatzsteuerFeld = (page: Page): Locator => page.getByLabel("Umsatzsteuer", { exact: true });
+
+/** Wer die Umsatzsteuer schuldet, in den Belegdaten: leer der Lieferant, sonst § 13b oder Erwerb */
+export async function umsatzsteuerWaehlen(page: Page, wahl: keyof typeof UMSATZSTEUER): Promise<void> {
+  await pickOption(umsatzsteuerFeld(page), UMSATZSTEUER[wahl]);
+}
+
+export const bezahlungFeld = (page: Page): Locator => page.getByLabel("Bezahlung", { exact: true });
+
+/** Wie der Beleg bezahlt ist; „privat“ heißt je nach Rechtsform anders (ownerLabels) */
+export async function bezahlungWaehlen(page: Page, wahl: "bank" | "privat" | "kasse", privat = "Privat bezahlt (Privateinlage)"): Promise<void> {
+  await pickOption(bezahlungFeld(page), wahl === "bank" ? "Über das Geschäftskonto" : wahl === "kasse" ? "Bar aus der Kasse" : privat);
+}

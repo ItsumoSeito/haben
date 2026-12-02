@@ -184,9 +184,7 @@ test("gebuchter Beleg: alle gesperrten Felder sehen gleich aus, der Status steht
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/belege/${unpaidDocumentId}`);
   await page.waitForLoadState("networkidle");
-  const felder = ["Lieferant", "Rechnungsnummer", "Belegdatum", "Kategorie", "Wer schuldet die Umsatzsteuer?"].map((name) =>
-    page.getByLabel(name, { exact: true }),
-  );
+  const felder = ["Lieferant", "Rechnungsnummer", "Belegdatum", "Kategorie Position 1", "Umsatzsteuer"].map((name) => page.getByLabel(name, { exact: true }));
   const aussehen = (feld: Locator) =>
     feld.evaluate((el) => {
       const stil = getComputedStyle(el);

@@ -12,7 +12,6 @@ import { checkSameInvoiceNumber } from "../../../server/functions/documents.ts";
 import { type BelegFormApi, ContinueAfterBooking, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
 import { Positionen } from "./-beleg-positionen-tabelle.tsx";
-import { Bezahlung } from "./-beleg-bezahlung.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type DocumentFormState, useDocumentForm } from "./-beleg-zustand.ts";
 
@@ -47,8 +46,6 @@ export function DocumentForm({
       <Belegdaten f={f} data={data} />
 
       <Positionen f={f} data={data} />
-
-      <Bezahlung f={f} data={data} />
 
       {/* Bleibt auch bei Änderungen stehen; beim Speichern oder Buchen prüft der Server neu */}
       {!readOnly && issues.length > 0 && (

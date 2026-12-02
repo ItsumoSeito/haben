@@ -76,6 +76,8 @@
   --nav-ink-strong: #fff;
   --warn-ink: #8a3f05;
   --warn-soft: #fbebdd;
+  /* Ausgelesen und noch nicht geändert (#1975): Felder „laut Beleg“, getönt und gestrichelt, nie nur über die Farbe */
+  --ausgelesen-soft: #fffbea; --ausgelesen-line: #c9ae4f;
   --warn-dot: #b45309;
   --info-ink: #1d4e89;
   --info-soft: #e6eef8;
@@ -147,6 +149,7 @@ html { scroll-padding-top: calc(var(--below-head) + 16px); scroll-padding-bottom
   --link: var(--accent-ink); --link-hover: var(--ink);
   --accent: #4cc29a; --accent-hover: #6dd0ad; --accent-ink: #7fd3b5; --accent-soft: #193a2f; --accent-tint: #162a23; --accent-fg: #111113;
   --warn-ink: #f0bd8c; --warn-soft: #30241a; --warn-dot: #e08a3c;
+  --ausgelesen-soft: #2a2614; --ausgelesen-line: #9c8a45;
   --info-ink: #a3c4ee; --info-soft: #1a2536;
   --danger-ink: #f2a8a8; --danger-soft: #371d1e;
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
@@ -1487,7 +1490,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 /* Positionen eines Belegs (#1975): Griff, Kategorie, Beschreibung, Betrag, Satz, Entfernen; Spaltenkopf und aria-label
    benennen die Felder. Ist die Karte schmal (Beleg daneben, Handy), stehen Beschreibung und Betrag mit Satz in eigenen Zeilen */
 .positionen { container-type: inline-size; display: flex; flex-direction: column; --position-einzug: 48px; }
-.position-row { --griff-w: 40px; display: grid; grid-template-columns: var(--griff-w) minmax(0, 1.4fr) minmax(0, 1.3fr) 104px 96px var(--control-h); grid-template-areas: "griff kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
+.position-row { --griff-w: 40px; --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: var(--griff-w) minmax(0, 1.5fr) minmax(0, 1fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
 .position-row > :nth-child(1) { grid-area: griff; }
 .position-row > :nth-child(2) { grid-area: kategorie; }
 .position-row > :nth-child(3) { grid-area: text; }
@@ -1502,6 +1505,7 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .positionen:not(.mit-griff) .position-row > :not(:first-child) { margin-left: 8px; }
 .positionen:not(.mit-griff) .position-row > :nth-child(2) { margin-left: 0; }
 .position-row .num, .position-row input.num { text-align: right; font-variant-numeric: tabular-nums; }
+.position-aktionen { display: flex; gap: 4px; }
 .position-row.head { padding: 0 0 2px; font-size: 13px; color: var(--muted); }
 .positionen .sortable-block + .sortable-block { border-top: 1px solid var(--line-soft); padding-top: 4px; }
 /* Der Satz ohne eigenen Feldnamen: Abstand und Merkmal „Eigener Satz“ bleiben, der Name steht im Spaltenkopf */
@@ -1511,11 +1515,24 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .position-anteil > .position-anteil-name { padding-left: 14px; border-left: 2px solid var(--line); }
 .positionen .sortable-block > .field { margin: 4px 0 8px var(--position-einzug); max-width: 360px; }
 .position-meldungen { display: flex; flex-direction: column; gap: 2px; margin: 0 0 6px var(--position-einzug); }
+/* Belegdaten (#1975): Lieferant und Nummer, Belegdatum und Leistung, Fälligkeit und Bezahlung, darunter die Umsatzsteuer;
+   schmal (Beleg daneben, Handy) untereinander */
+.belegdaten-grid { container-type: inline-size; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.belegdaten-grid > * { grid-column: 1 / -1; min-width: 0; }
+@container (min-width: 520px) {
+  .belegdaten-grid > .bd-lieferant, .belegdaten-grid > .beleg-leistung, .belegdaten-grid > .beleg-bezahlung { grid-column: span 4; }
+  .belegdaten-grid > .bd-nummer, .belegdaten-grid > .bd-datum, .belegdaten-grid > .bd-faellig { grid-column: span 2; }
+  .belegdaten-grid > .bd-datum { grid-column: 1 / span 2; }
+  .belegdaten-grid > .bd-faellig { grid-column: 1 / span 2; }
+}
+fieldset.beleg-leistung { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.beleg-leistung > legend { padding: 0; margin-bottom: 8px; }
+.beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .positionen-hinzufuegen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .positionen-basis { display: inline-flex; align-items: center; gap: 8px; }
 .positionen-basis .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
 @container (max-width: 560px) {
-  .position-row { grid-template-columns: var(--griff-w) minmax(0, 1fr) 104px 88px var(--control-h); grid-template-areas: "griff kategorie kategorie kategorie weg" ". text text text ." ". . betrag satz ."; }
+  .position-row { grid-template-columns: var(--griff-w) minmax(0, 1fr) 104px 88px var(--aktionen-w); grid-template-areas: "griff kategorie kategorie kategorie weg" ". text text text ." ". . betrag satz ."; }
   .position-row.head { display: none; }
   .position-anteil { grid-template-areas: "griff kategorie kategorie kategorie weg" ". text betrag satz ."; }
 }
@@ -1526,7 +1543,11 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .summen-tabelle thead th { font-size: 12px; color: var(--muted); padding-bottom: 6px; }
 .summen-tabelle th[scope="row"] { padding-left: 0; color: var(--muted); }
 .summen-tabelle .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.summen-tabelle .summen-feld { width: 112px; min-height: 36px; text-align: right; }
+.summen-tabelle .summen-feld { width: 104px; min-height: 36px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); text-align: right; font-variant-numeric: tabular-nums; }
+.summen-tabelle .summen-feld.ausgelesen { background-color: var(--ausgelesen-soft); border-style: dashed; border-color: var(--ausgelesen-line); }
+.summen-tabelle .summen-feld[aria-invalid="true"] { border-color: var(--danger-ink); border-style: solid; }
+.summen-legende { align-self: flex-end; width: min(100%, 420px); margin: 0; }
+.summen-legende .muster { display: inline-block; width: 16px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px dashed var(--ausgelesen-line); border-radius: 3px; background: var(--ausgelesen-soft); }
 .summen-gesamt > * { border-top: 1px solid var(--line); padding-top: 10px; font-weight: 600; }
 .summen-gesamt th[scope="row"] { color: var(--ink); }
 .beleg-summen > .banner { align-self: flex-end; width: min(100%, 420px); align-items: center; }

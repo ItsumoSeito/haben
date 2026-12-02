@@ -30,7 +30,7 @@ import { eingabeNachAktion, fokusNachFehlschlag, gesperrtBisNeuGeladen, kurzNach
 import { TAX_TREATMENTS } from "@haben/core";
 import { pickOption } from "./pick-option.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
-import { nettoEintragen, positionsKarte, steuerLautBeleg } from "./beleg-positionen.ts";
+import { nettoEintragen, positionsKarte, steuerLautBeleg, umsatzsteuerWaehlen } from "./beleg-positionen.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -461,7 +461,7 @@ test("Beleg mit innergemeinschaftlichem Erwerb: 500 € netto, 95 € Erwerbsteu
   await nettoEintragen(page, "500");
   await steuerLautBeleg(page, "19").fill("0");
   await expect(page.getByText(/bei Ware ein innergemeinschaftlicher Erwerb/)).toBeVisible();
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
+  await umsatzsteuerWaehlen(page, "ig_erwerb");
   // Die Erwerbsteuer rechnet Haben aus dem Netto; es gibt kein Feld „laut Beleg“ dafür (#1975)
   const tax = positionsKarte(page)
     .locator(".summen-tabelle tr")

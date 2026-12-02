@@ -37,6 +37,8 @@ import {
   satzFeld,
   steuerLautBeleg,
   summenWert,
+  umsatzsteuerFeld,
+  umsatzsteuerWaehlen,
 } from "./beleg-positionen.ts";
 
 /**
@@ -496,7 +498,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await expect(steuerLautBeleg(page, "19")).toBeEditable();
   await steuerLautBeleg(page, "19").fill("0");
   await expect(page.getByText(/meist Reverse Charge \(§ 13b\)/)).toBeVisible();
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   // Die Steuer rechnet Haben aus dem Netto, ein Feld „laut Beleg“ gibt es dafür nicht; gezahlt wird netto (#1975)
   await expect(steuer13b()).toHaveText(/^19,00\s€$/);
   await expect(steuerLautBeleg(page, "19")).toHaveCount(0);
@@ -510,7 +512,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await expect(steuer13b()).toHaveText(/^38,00\s€$/);
   await pickTaxRate(satzFeld(page), "7");
   await expect(steuer13b()).toHaveText(/^14,00\s€$/);
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("drittland");
+  await umsatzsteuerWaehlen(page, "drittland");
   await expect(steuerLautBeleg(page, "7")).toHaveCount(0);
   const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -544,7 +546,7 @@ test("Beleg mit § 13b: Steuer selbst berechnet, gezahlt wird netto", async ({ b
   await nettoEintragen(page, "300");
   await expect(steuer13b()).toHaveText(/^21,00\s€$/);
   // Zurück zum normalen Beleg: Die Steuer laut Beleg lässt sich wieder eintragen und bleibt bei einem anderen Netto stehen
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
+  await umsatzsteuerWaehlen(page, "");
   await expect(steuerLautBeleg(page, "7")).toBeEditable();
   await steuerLautBeleg(page, "7").fill("20,99");
   await nettoEintragen(page, "400");
@@ -585,10 +587,10 @@ test("Beleg mit Bruttobetrag: Netto und Steuer vorgerechnet, Satzwechsel behält
   await steuerLautBeleg(page, "7").fill("7,78");
   await expect(summenWert(page, /^Gesamt/)).toHaveText(/^118,99\s€$/);
   // Bei § 13b zahlt man netto: Die Beträge stehen netto, umschalten lässt sich nicht
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   await expect(bruttoFeld(page)).toHaveCount(0);
   await expect(nettoFeld(page)).toHaveValue("111,21");
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
+  await umsatzsteuerWaehlen(page, "");
   // Wieder brutto: aus dem Netto und der Steuer des Satzes, 111,21 € und 7,78 €
   await aufBrutto(page);
   await expect(bruttoFeld(page)).toHaveValue("118,99");
@@ -1037,10 +1039,10 @@ test("Beleg mit § 13b und zwei Kategorien: Steuer aus dem Netto, Erwerb nur mit
   await nettoEintragen(page, "250,00");
 
   // Erwerb bucht nur eine Kategorie: Das steht am Knopf
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
+  await umsatzsteuerWaehlen(page, "ig_erwerb");
   await expect(page.getByText("Mit innergemeinschaftlichem Erwerb bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht.")).toBeVisible();
 
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   const steuer13b = summenWert(page, /von dir geschuldet/);
   await expect(steuer13b).toHaveText(/^47,50\s€$/);
   await nettoEintragen(page, "200,00");
@@ -1559,16 +1561,15 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await page.getByLabel("Leistung von").fill(day(-80));
   await page.getByLabel("Leistung bis").fill(zweiMonateAb(day(-80)));
   const haekchen = page.getByRole("checkbox", { name: /^Teilleistungen je Monat/ });
-  const schuldner = page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ });
   // Ohne § 13b, beim Drittland und mit einem Zeitraum in nur einem Monat ändert es nichts und fehlt
   await expect(haekchen).toHaveCount(0);
-  await schuldner.selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   await expect(haekchen).toBeVisible();
   await expect(haekchen).not.toBeChecked();
   await expect(haekchen).toHaveAccessibleDescription(/verteilt Netto und Steuer gleichmäßig/);
-  await schuldner.selectOption("drittland");
+  await umsatzsteuerWaehlen(page, "drittland");
   await expect(haekchen).toHaveCount(0);
-  await schuldner.selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   await page.getByLabel("Leistung von").fill(day(-20));
   await expect(haekchen).toHaveCount(0);
   await page.getByLabel("Leistung von").fill(day(-80));
@@ -1622,10 +1623,10 @@ test("Beleg prüfen: Seltenes ist eingeklappt, zeigt Gesetztes in der Überschri
   await expect(ueberschrift).toContainText(/EUR · fällig \d{2}\.\d{2}\.\d{4}/);
 
   // Pflicht: Der Erwerb braucht die USt-IdNr. des Lieferanten aus der EU, das Feld liegt dann offen
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
+  await umsatzsteuerWaehlen(page, "ig_erwerb");
   await expect(bereich).toHaveJSProperty("open", true);
   await expect(page.getByLabel(/^USt-IdNr\. des Lieferanten/)).toBeVisible();
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("");
+  await umsatzsteuerWaehlen(page, "");
 
   // Fehler: Ein zugeklappter Bereich verschluckt ihn nicht, „Buchen“ klappt auf und setzt den Fokus aufs Feld
   await page.getByLabel("Währung").fill("EU");
@@ -1637,7 +1638,7 @@ test("Beleg prüfen: Seltenes ist eingeklappt, zeigt Gesetztes in der Überschri
   await expect(page.getByLabel("Währung")).toHaveAccessibleDescription(/drei Buchstaben/);
 
   // Barrierefrei mit aufgeklapptem Bereich, Fehlermeldung und den Details zur Umsatzsteuer, am Desktop und am Handy
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("eu");
+  await umsatzsteuerWaehlen(page, "eu");
   await page.getByText("Details zur Voranmeldung", { exact: true }).click();
   const vorher = page.viewportSize();
   for (const width of [1440, 390]) {
@@ -1781,7 +1782,7 @@ test("Beleg prüfen: Erwerb mit einer zu kurzen USt-IdNr. aus der EU legt das Fe
   await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("FR1234");
   await bereich.locator("summary").click();
   await expect(bereich).toHaveJSProperty("open", false);
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
+  await umsatzsteuerWaehlen(page, "ig_erwerb");
   await expect(bereich).toHaveJSProperty("open", true);
   await expect(page.getByLabel(/^USt-IdNr\. des Lieferanten/)).toBeVisible();
 
@@ -1812,7 +1813,7 @@ test("Beleg prüfen: Ein Fehler des Servers zu einem Feld in „Weitere Angaben�
   await nettoEintragen(page, "100,00");
   await weitereAngabenOeffnen(page);
   await ustId.fill("FR1234");
-  await page.getByRole("combobox", { name: /^Wer schuldet die Umsatzsteuer/ }).selectOption("ig_erwerb");
+  await umsatzsteuerWaehlen(page, "ig_erwerb");
   const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
   expect((await gespeichert).ok()).toBe(true);
@@ -1871,16 +1872,17 @@ test("Beleg prüfen: Zuklappen und Wahl im selben Bild lassen „Weitere Angaben
   // Das Ereignis des Aufklappens ist durch: der Zustand der Seite ist „offen“
   await page.evaluate(toggleAbwarten);
   // Der Browser meldet das Zuklappen erst mit einem späteren toggle-Ereignis: Wer im selben Bild den Erwerb wählt, braucht
-  // das Feld offen. Jedes toggle-Ereignis des Bereichs hält fest, ob er danach offen ist
+  // das Feld offen. Jedes toggle-Ereignis des Bereichs hält fest, ob er danach offen ist. Die Liste der Umsatzsteuer ist
+  // vorher offen, damit Zuklappen und Wahl im selben Bild geschehen
+  await umsatzsteuerFeld(page).click();
   await page.evaluate(() => {
     const details = document.querySelector<HTMLDetailsElement>("details.weitere-angaben")!;
     const offen: boolean[] = [];
     (window as unknown as { toggleOffen: boolean[] }).toggleOffen = offen;
     details.addEventListener("toggle", () => offen.push(details.open));
-    const frage = [...document.querySelectorAll("select")].find((el) => el.closest(".field")?.textContent?.startsWith("Wer schuldet"))!;
+    const erwerb = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) => el.textContent?.startsWith("Erwerb aus der EU"))!;
     details.querySelector("summary")!.click();
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(frage, "ig_erwerb");
-    frage.dispatchEvent(new Event("change", { bubbles: true }));
+    erwerb.click();
   });
   await page.evaluate(toggleAbwarten);
   // Kein Ereignis hat ihn zugeklappt, und er steht offen
