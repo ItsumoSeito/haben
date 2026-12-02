@@ -1499,7 +1499,7 @@ test("Direkt buchen auf ein eigenes Aufwandskonto: die Auswahl nennt Nummer und 
     await panel.getByRole("button", { name: "Buchen", exact: true }).click();
     await page.waitForLoadState("networkidle");
     // Die Zuordnung nennt das gebuchte Konto, nicht nur die Kategorie
-    await expect(panel.getByText(new RegExp(`Direkt: ${nummer} · Werkstattbedarf`))).toBeVisible();
+    await expect(panel.getByText(new RegExp(`Direkt: Werkstattbedarf \\(${nummer}\\)`))).toBeVisible();
   } finally {
     await sql.end();
   }

@@ -152,11 +152,6 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   const [gesamt, setGesamt] = useState(doc.statedGross === null ? "" : formatDecimal(doc.statedGross));
   // Altbestand mit § 13b: Die frühere Maske ließ die selbst geschuldete Steuer von Hand ändern; Haben rechnet sie neu, und
   // der Beleg gilt als geändert, damit auch „Buchen“ sie zuerst speichert
-  // Was die Auslesung (KI, E-Rechnung) in „laut Beleg“ geschrieben hat; solange es unverändert dasteht, ist es markiert.
-  // Nur, solange seit der Auslesung niemand gespeichert hat: Danach kann ein Wert ebenso von Hand stammen
-  const [ausgelesen] = useState(() =>
-    ausBeleg && unberuehrt(data) ? { gesamt: doc.statedGross === null ? null : formatDecimal(doc.statedGross), steuer: steuerLautBeleg } : null,
-  );
   const [dirty, setDirty] = useState(
     () => calculateInitialTax && amounts.some((a) => (fremd ? (a.originalTax ?? 0) : a.tax) !== taxOf(fremd ? (a.originalNet ?? 0) : a.net, a.taxRate)),
   );
@@ -171,16 +166,9 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
     setVorsteuerAnteile,
     gesamt,
     setGesamt,
-    ausgelesen,
     dirty,
     setDirty,
   };
 }
 
 export type DocumentRows = ReturnType<typeof useDocumentRows>;
-
-/** Seit der Auslesung nicht gespeichert: Die Zeit der letzten Änderung liegt höchstens eine Minute nach der Auslesung */
-function unberuehrt(data: Pick<Detail, "document" | "extractedAt">): boolean {
-  if (!data.extractedAt) return true;
-  return new Date(data.document.updatedAt).getTime() - new Date(data.extractedAt).getTime() <= 60_000;
-}

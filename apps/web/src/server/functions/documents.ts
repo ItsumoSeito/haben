@@ -1,6 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 import { BELEGKATEGORIEN, kategorieMitKonto, type Kontenrahmen } from "@haben/core";
-import { loadInboxSettings } from "../modules/belege/index.ts";
+import { lautBelegGelesen, loadInboxSettings } from "../modules/belege/index.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
@@ -110,6 +110,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       privatanteilAmBeleg: result.document.privateShare !== 0,
       // Nur der Zeitpunkt der Auslesung, für den Hinweis neben den Belegdaten
       extractedAt: extractedAt(extraction),
+      // Was die Auslesung als Gesamt und Steuer je Satz gelesen hat: Das Formular markiert diese Werte (#1975)
+      lautBeleg: lautBelegGelesen(extraction),
       cancellation,
       reentryId,
       // Buchung des Belegs, Freigabe der Vorsteuer (#693) und Storno im Journal (#1855)

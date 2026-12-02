@@ -3,7 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { currentDay } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
-import { bestaetigen, belegLoeschen } from "./einrichtung.ts";
+import { bestaetigen, belegLoeschen, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
 import { nettoEintragen, positionHinzufuegen, positionsKarte } from "./beleg-positionen.ts";
 
@@ -160,6 +160,8 @@ async function belegAnlegen(page: Page, browser: Browser): Promise<string> {
   await page.getByLabel("Belegdatum").fill(currentDay());
   await waehleKategorie(page.getByLabel("Kategorie"), "software");
   await nettoEintragen(page, "100,00");
+  // Vorsteueranteil und Vorschau stehen unter „Weitere Angaben“ (#1975)
+  await weitereAngabenOeffnen(page);
   return new URL(page.url()).pathname;
 }
 

@@ -4,7 +4,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { day } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
-import { axeVerstoesse, belegLoeschen, durchlaufSeite, gehe } from "./einrichtung.ts";
+import { axeVerstoesse, belegLoeschen, durchlaufSeite, gehe, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { abgearbeitet } from "./warten.ts";
@@ -229,6 +229,8 @@ test("Steuersatz nach dem Tag der Leistung: 16 % im 2. Halbjahr 2020, danach mar
   await expect(field).toHaveValue("16\u00a0%");
   await expect(positionsZeile().locator(".field-hint")).toContainText("Eigener Satz, §\u00a024 UStG Gilt nicht am Tag der Leistung.");
   await expect(page.getByRole("checkbox", { name: /Durchschnittssatz/ })).not.toBeChecked();
+  // Die Vorschau der Vorsteuer steht unter „Weitere Angaben“ (#1975)
+  await weitereAngabenOeffnen(page);
   await expect(page.getByRole("status", { name: "Vorsteuervorschau" })).toContainText("Abziehbare Vorsteuer 0,00");
   await expect(page.getByText("Noch nicht abziehbar: 16,00\u00a0€ zu 16\u00a0%, erst mit Bestätigung nach § 24 UStG.")).toBeVisible();
   await belegLoeschen(page);

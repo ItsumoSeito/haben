@@ -1608,7 +1608,7 @@ test("Beleg prüfen: Seltenes ist eingeklappt, zeigt Gesetztes in der Überschri
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
   await page.waitForLoadState("networkidle");
   const bereich = page.locator("details.weitere-angaben");
-  const ueberschrift = bereich.locator("summary");
+  const ueberschrift = bereich.locator(":scope > summary");
 
   // Zu: die Felder sind nicht zu sehen, die Überschrift nennt die Währung
   await expect(bereich).toHaveJSProperty("open", false);
@@ -1750,7 +1750,7 @@ test("Beleg prüfen: Ein Leistungsende vor dem Beginn klappt „Weitere Angaben�
   await weitereAngabenOeffnen(page);
   await page.getByLabel("Leistung von").fill(day(-5));
   await page.getByLabel("Leistung bis").fill(day(-20));
-  await bereich.locator("summary").click();
+  await bereich.locator(":scope > summary").click();
   await expect(bereich).toHaveJSProperty("open", false);
   await page.getByLabel("Rechnungsnummer").fill("RG-4711");
   await page.getByRole("button", { name: "Speichern", exact: true }).click();
@@ -1780,7 +1780,7 @@ test("Beleg prüfen: Erwerb mit einer zu kurzen USt-IdNr. aus der EU legt das Fe
   // „FR1234“ hat zu wenig Zeichen nach dem Länderkennzeichen (5 bis 12, packages/core/src/zm.ts): der Server lehnt sie ab
   await weitereAngabenOeffnen(page);
   await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("FR1234");
-  await bereich.locator("summary").click();
+  await bereich.locator(":scope > summary").click();
   await expect(bereich).toHaveJSProperty("open", false);
   await umsatzsteuerWaehlen(page, "ig_erwerb");
   await expect(bereich).toHaveJSProperty("open", true);
@@ -1825,7 +1825,7 @@ test("Beleg prüfen: Ein Fehler des Servers zu einem Feld in „Weitere Angaben�
   await expect(ustId).toBeVisible();
 
   // Zugeklappt lehnt der Server das Buchen ab: Seine Meldung klappt den Bereich wieder auf
-  await bereich.locator("summary").click();
+  await bereich.locator(":scope > summary").click();
   await expect(bereich).toHaveJSProperty("open", false);
   await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
   await bestaetigen(page, "Buchen");

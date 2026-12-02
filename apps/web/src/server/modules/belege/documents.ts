@@ -71,6 +71,7 @@ import {
 } from "./positionen.ts";
 import { resolveRate } from "./kurs.ts";
 import { belegZahlungBuchen, ohneKreditor, zahlungGetrennt } from "./belegzahlung.ts";
+import { LAUT_BELEG, lautBelegAus } from "./laut-beleg.ts";
 
 /** Schlüssel in `documents.extraction` für den Zeitpunkt der Auslesung (ISO 8601); ältere Auslesungen haben ihn nicht */
 export const EXTRACTED_AT = "extractedAt";
@@ -328,7 +329,13 @@ async function applyFields(
         extractionQueuePosition: null,
         extractionError: warnings.length > 0 ? warnings.join(" · ") : null,
         // Wann ausgelesen wurde, zeigt die Belegansicht neben den Belegdaten; updatedAt ändert sich mit jedem Speichern
-        extraction: { ...raw, ...(hint ? { eigeneRechnung: ownInvoiceRecord(ownInvoice) } : {}), [EXTRACTED_AT]: new Date().toISOString() },
+        extraction: {
+          ...raw,
+          ...(hint ? { eigeneRechnung: ownInvoiceRecord(ownInvoice) } : {}),
+          // Werte „laut Beleg“ für die Markierung im Formular, nicht bei einer Beilage ohne Belegdaten
+          ...(keinBeleg ? {} : { [LAUT_BELEG]: lautBelegAus(fields) }),
+          [EXTRACTED_AT]: new Date().toISOString(),
+        },
         updatedAt: new Date(),
       })
       .where(eq(schema.documents.id, id));

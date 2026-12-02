@@ -1,4 +1,4 @@
-import { averageRateLabel, formatDecimal, formatEuro, formatTaxRate, isCustomRate, type BasisPoints, type Cents } from "@haben/core";
+import { averageRateLabel, formatDecimal, formatEuro, formatTaxRate, isCustomRate, parseEuro, type BasisPoints, type Cents } from "@haben/core";
 import { Icon } from "../../../components/Icon.tsx";
 import { VorsteuerAnteil, zeilenAnteil } from "../../../components/VorsteuerAnteil.tsx";
 import { averageRateConfirmed, pendingRates, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
@@ -32,12 +32,12 @@ export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail })
         </thead>
         <tbody>
           {(saetze ?? []).map((s) => (
-            <SatzZeilen key={s.taxRate} f={f} satz={s} />
+            <SatzZeilen key={s.taxRate} f={f} data={data} satz={s} />
           ))}
-          <GesamtZeile f={f} />
+          <GesamtZeile f={f} data={data} />
         </tbody>
       </table>
-      {((saetze ?? []).some((s) => istAusgelesen(f, s.taxRate)) || istAusgelesen(f, "gesamt")) && (
+      {((saetze ?? []).some((s) => istAusgelesen(f, data, s.taxRate)) || istAusgelesen(f, data, "gesamt")) && (
         <p className="small muted summen-legende">
           <span className="muster" aria-hidden="true" />
           Gestrichelt und getönt: so ausgelesen, mit dem Beleg vergleichen.
@@ -54,18 +54,18 @@ export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail })
   );
 }
 
-/** Steht in „laut Beleg“ noch, was die Auslesung eingetragen hat? */
-function istAusgelesen(f: DocumentFormState, feld: number | "gesamt"): boolean {
-  const anfang = f.ausgelesen;
-  if (!anfang) return false;
-  if (feld === "gesamt") return anfang.gesamt !== null && f.gesamt === anfang.gesamt;
-  const text = anfang.steuer[feld];
-  return text !== undefined && f.steuerLautBeleg[feld] === text;
+/** Steht in „laut Beleg“ der Wert, den die Auslesung gelesen hat (lautBelegGelesen auf dem Server)? */
+function istAusgelesen(f: DocumentFormState, data: Detail, feld: number | "gesamt"): boolean {
+  const gelesen = data.lautBeleg;
+  if (!gelesen) return false;
+  const text = feld === "gesamt" ? f.gesamt : (f.steuerLautBeleg[feld] ?? "");
+  const wert = feld === "gesamt" ? gelesen.gesamt : gelesen.steuer[feld];
+  return wert !== null && wert !== undefined && text.trim() !== "" && parseEuro(text) === wert;
 }
 
 const betrag = (f: DocumentFormState, cents: Cents) => (f.foreign ? `${formatDecimal(cents)} ${f.currencyCode}` : formatEuro(cents));
 
-function SatzZeilen({ f, satz }: { f: DocumentFormState; satz: { taxRate: BasisPoints; net: Cents; tax: Cents; berechnet: Cents } }) {
+function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; satz: { taxRate: BasisPoints; net: Cents; tax: Cents; berechnet: Cents } }) {
   const { reverseCharge, steuerLautBeleg, setSteuerLautBeleg, setDirty, error } = f;
   const rate = formatTaxRate(satz.taxRate);
   const fehler = error(`steuer-${satz.taxRate}`);
@@ -84,7 +84,7 @@ function SatzZeilen({ f, satz }: { f: DocumentFormState; satz: { taxRate: BasisP
         ) : (
           <td className="num">
             <input
-              className={istAusgelesen(f, satz.taxRate) ? "num summen-feld ausgelesen" : "num summen-feld"}
+              className={istAusgelesen(f, data, satz.taxRate) ? "num summen-feld ausgelesen" : "num summen-feld"}
               inputMode="decimal"
               aria-label={`Umsatzsteuer ${rate} laut Beleg`}
               value={steuerLautBeleg[satz.taxRate] ?? ""}
@@ -108,7 +108,7 @@ function SatzZeilen({ f, satz }: { f: DocumentFormState; satz: { taxRate: BasisP
   );
 }
 
-function GesamtZeile({ f }: { f: DocumentFormState }) {
+function GesamtZeile({ f, data }: { f: DocumentFormState; data: Detail }) {
   const { reverseCharge, gross, gesamt, setGesamt, setDirty, error, foreign, euroGross } = f;
   // Ein Rest hält das Buchen an; der Fokus springt dann hierher, die Box darunter sagt warum
   const fehler = error("gesamt") ?? error("rest");
@@ -125,7 +125,7 @@ function GesamtZeile({ f }: { f: DocumentFormState }) {
       </td>
       <td className="num">
         <input
-          className={istAusgelesen(f, "gesamt") ? "num summen-feld ausgelesen" : "num summen-feld"}
+          className={istAusgelesen(f, data, "gesamt") ? "num summen-feld ausgelesen" : "num summen-feld"}
           inputMode="decimal"
           aria-label={`Gesamt laut Beleg${foreign ? ` in ${f.currencyCode}` : " in Euro"}`}
           value={gesamt}
