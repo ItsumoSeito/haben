@@ -1507,7 +1507,7 @@ test("Leistungszeitraum: zwei Felder am Beleg, gespeichert und wieder angezeigt 
   await page.getByLabel("Belegdatum").fill(day(-9));
   await waehleKategorie(page.getByLabel("Kategorie"), "telefon");
   await nettoEintragen(page, "38,57");
-  await weitereAngabenOeffnen(page);
+  // Der Leistungszeitraum steht in den Belegdaten, neben dem Belegdatum (#1975)
   await page.getByLabel("Leistung von").fill(day(-24));
   await page.getByLabel("Leistung bis").fill(day(-9));
   // Die Meldung ist Beiwerk; der Beweis ist, dass der Zeitraum nach dem Neuladen noch steht
@@ -1517,9 +1517,6 @@ test("Leistungszeitraum: zwei Felder am Beleg, gespeichert und wieder angezeigt 
 
   await page.reload();
   await belegdatum.waitFor({ state: "visible", timeout: 30_000 });
-  // Zugeklappt nennt die Überschrift den Zeitraum; aufgeklappt stehen die beiden Felder
-  await expect(page.locator("details.weitere-angaben > summary")).toContainText("Leistung");
-  await weitereAngabenOeffnen(page);
   await expect(page.getByLabel("Leistung von")).toHaveValue(day(-24));
   await expect(page.getByLabel("Leistung bis")).toHaveValue(day(-9));
 });
@@ -1613,14 +1610,16 @@ test("Beleg prüfen: Seltenes ist eingeklappt, zeigt Gesetztes in der Überschri
   // Zu: die Felder sind nicht zu sehen, die Überschrift nennt die Währung
   await expect(bereich).toHaveJSProperty("open", false);
   await expect(ueberschrift).toHaveText("Weitere Angaben: EUR");
-  await expect(page.getByLabel("Fällig am")).toBeHidden();
+  await expect(page.getByLabel(/^USt-IdNr\. des Lieferanten/)).toBeHidden();
+  // Fälligkeit und Leistung stehen in den Belegdaten, nicht mehr unter „Weitere Angaben“ (#1975)
+  await expect(page.getByLabel("Fällig am")).toBeVisible();
 
   // Was gesetzt ist, steht auch zugeklappt in der Überschrift
   await weitereAngabenOeffnen(page);
-  await page.getByLabel("Fällig am").fill(day(14));
+  await page.getByLabel(/^USt-IdNr\. des Lieferanten/).fill("DE123456789");
   await ueberschrift.click();
   await expect(bereich).toHaveJSProperty("open", false);
-  await expect(ueberschrift).toContainText(/EUR · fällig \d{2}\.\d{2}\.\d{4}/);
+  await expect(ueberschrift).toContainText("USt-IdNr. DE123456789");
 
   // Pflicht: Der Erwerb braucht die USt-IdNr. des Lieferanten aus der EU, das Feld liegt dann offen
   await umsatzsteuerWaehlen(page, "ig_erwerb");
@@ -1690,7 +1689,7 @@ test("Beleg prüfen: Kategorien stehen in Gruppen, ein Beispiel hilft bei der Wa
   await expect(page.getByText("Z. B. Hosting oder Software unter „Büro und IT“")).toBeHidden();
   // Die Suche findet auch nach der Nummer des Kontos (#1438)
   await kategorie.fill("Telefon");
-  const nummer = ((await liste.filter({ hasText: "Telefon" }).first().textContent()) ?? "").match(/^[0-9]{4}/)?.[0] ?? "";
+  const nummer = ((await liste.filter({ hasText: "Telefon" }).first().textContent()) ?? "").match(/\(([0-9]{4})\)/)?.[1] ?? "";
   await kategorie.fill(nummer);
   await expect(liste).toHaveCount(1);
   await expect(liste).toContainText("Telefon");
@@ -1889,7 +1888,7 @@ test("Beleg prüfen: Zuklappen und Wahl im selben Bild lassen „Weitere Angaben
   expect(await page.evaluate(() => (window as unknown as { toggleOffen: boolean[] }).toggleOffen)).not.toContain(false);
   await expect(bereich).toHaveJSProperty("open", true);
   // Mit der Tastatur: Enter klappt zu, Leertaste auf
-  await bereich.locator("summary").focus();
+  await bereich.locator(":scope > summary").focus();
   await page.keyboard.press("Enter");
   await expect(bereich).toHaveJSProperty("open", false);
   await page.keyboard.press("Space");

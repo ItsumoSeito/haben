@@ -1489,7 +1489,8 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
 .split-row select, .split-row input { width: 100%; min-width: 0; }
 /* Positionen eines Belegs (#1975): Griff, Kategorie, Beschreibung, Betrag, Satz, Entfernen; Spaltenkopf und aria-label
    benennen die Felder. Ist die Karte schmal (Beleg daneben, Handy), stehen Beschreibung und Betrag mit Satz in eigenen Zeilen */
-.positionen { container-type: inline-size; display: flex; flex-direction: column; --position-einzug: 48px; }
+/* clear: Die Überschrift der Karte schwebt (`.card-legend`); steht ein Hinweis davor, fiele die Liste sonst neben sie auf Breite 0 */
+.positionen { container-type: inline-size; clear: both; width: 100%; display: flex; flex-direction: column; --position-einzug: 48px; }
 .position-row { --griff-w: 40px; --aktionen-w: calc(2 * var(--control-h) + 4px); display: grid; grid-template-columns: var(--griff-w) minmax(0, 1.5fr) minmax(0, 1fr) 104px 96px var(--aktionen-w); grid-template-areas: "griff kategorie text betrag satz weg"; gap: 8px; align-items: start; padding: 4px 0; }
 .position-row > :nth-child(1) { grid-area: griff; }
 .position-row > :nth-child(2) { grid-area: kategorie; }
@@ -1525,6 +1526,9 @@ textarea { font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid
   .belegdaten-grid > .bd-datum { grid-column: 1 / span 2; }
   .belegdaten-grid > .bd-faellig { grid-column: 1 / span 2; }
 }
+/* „Details zur Voranmeldung“ unter der Umsatzsteuer: Abstand zum Feld und 24 px Zielfläche (WCAG 2.5.8) */
+.beleg-umsatzsteuer > details { margin-top: 8px; }
+.beleg-umsatzsteuer > details > summary { display: flex; align-items: center; min-height: 24px; cursor: pointer; }
 fieldset.beleg-leistung { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.beleg-leistung > legend { padding: 0; margin-bottom: 8px; }
 .beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }

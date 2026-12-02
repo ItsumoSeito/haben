@@ -1,16 +1,24 @@
+import { KATEGORIE_BEISPIEL } from "../../../components/KategorieGruppen.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { istAnteil } from "./-beleg-positionen.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 
 /**
- * Wie Belege des Lieferanten bisher gebucht wurden (#295), über den Positionen. „Übernehmen“ setzt die Kategorie in jede
+ * Wie Belege des Lieferanten bisher gebucht wurden (#295), über den Positionen; ohne solche ein Beispiel zur Wahl. „Übernehmen“ setzt die Kategorie in jede
  * Position ohne Kategorie.
  */
 export function KategorieHinweis({ f, data }: { f: DocumentFormState; data: Detail }) {
   const hint = data.categoryHint;
-  if (!hint || f.readOnly) return null;
+  if (f.readOnly) return null;
   const ohne = f.positionen.filter((p) => !istAnteil(p) && p.category === "");
+  // Ohne frühere Belege des Lieferanten ein Beispiel, solange eine Position noch keine Kategorie hat (#1253)
+  if (!hint)
+    return ohne.length > 0 ? (
+      <p className="small muted" style={{ margin: 0 }}>
+        {KATEGORIE_BEISPIEL}
+      </p>
+    ) : null;
   const label = data.categories.find((c) => c.value === hint.category)?.label ?? hint.category;
   return (
     <p className="small muted" style={{ margin: 0 }}>
