@@ -3,22 +3,18 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type Ref, useEffect, useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
-import { DocumentSplits } from "../../../components/DocumentSplits.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { BuchungLinks } from "../../../components/Ledger.tsx";
 import { UstIdVorBuchen } from "../../../components/UstIdVorFestschreiben.tsx";
-import { steuerSpalte } from "../../../components/VorsteuerAnteil.tsx";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import { checkSameInvoiceNumber } from "../../../server/functions/documents.ts";
 import { type BelegFormApi, ContinueAfterBooking, useBelegAktionen, useBelegFormApi } from "./-beleg-aktionen.tsx";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
-import { Betraege } from "./-beleg-betraege.tsx";
+import { Positionen } from "./-beleg-positionen-tabelle.tsx";
 import { Bezahlung } from "./-beleg-bezahlung.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type DocumentFormState, useDocumentForm } from "./-beleg-zustand.ts";
-import { splitCustomRateAllowed } from "./-beleg-zeile.ts";
-import { taxRateDate } from "../../../lib/tax-rate-field.ts";
 
 /** Formular des Belegs; die Knöpfe Speichern, Buchen und `⋯` stehen im Seitenkopf und erreichen es über `api` und `form` */
 export function DocumentForm({
@@ -38,7 +34,7 @@ export function DocumentForm({
   const aktionen = useBelegAktionen(f, data);
   useBelegFormApi(api, f, aktionen);
   useEffect(() => onBusyChange(f.busy), [f.busy, onBusyChange]);
-  const { readOnly, splitting, dirty, form, onSave } = f;
+  const { readOnly, dirty, form, onSave } = f;
   const { issues } = data;
   const gleicheNummer = useGleicheNummer(data, f);
 
@@ -50,9 +46,7 @@ export function DocumentForm({
 
       <Belegdaten f={f} data={data} />
 
-      <Betraege f={f} data={data} />
-
-      {splitting && <BelegAufteilung f={f} data={data} />}
+      <Positionen f={f} data={data} />
 
       <Bezahlung f={f} data={data} />
 
@@ -155,39 +149,6 @@ function BelegHinweise({ data, locked, running }: { data: Detail; locked: boolea
         </p>
       )}
     </>
-  );
-}
-
-/** Aufteilung auf mehrere Kategorien (#271) */
-function BelegAufteilung({ f, data }: { f: DocumentFormState; data: Detail }) {
-  const { fieldsDisabled, reverseCharge, rows, splitRows, setSplitRows, parsed, vorsteuerBeleg, foreign, error, touch, setCategory, setOwnAccountId } = f;
-  return (
-    <div id="aufteilung">
-      <DocumentSplits
-        rows={splitRows}
-        amounts={
-          parsed.every((p) => p.net !== null && p.tax !== null) && !foreign ? parsed.map((p) => ({ taxRate: p.taxRate, net: p.net!, tax: p.tax! })) : null
-        }
-        categories={data.categories}
-        ownAccounts={data.ownAccounts}
-        kostenstellen={data.kostenstellen}
-        disabled={fieldsDisabled}
-        onChange={touch(setSplitRows)}
-        taxLabel={steuerSpalte(reverseCharge, vorsteuerBeleg, rows)}
-        error={(feld, key) => error(`${feld === "netto" ? "aufteilung" : "kategorie"}-${key}`)}
-        withoutZero={Boolean(reverseCharge)}
-        allowCustom={splitCustomRateAllowed(rows, { reverseCharge: Boolean(reverseCharge), foreign, date: taxRateDate(f) })}
-        date={taxRateDate(f)}
-        onDissolve={() => {
-          // Zurück zu einer Kategorie: die der ersten Zeile
-          touch(setCategory)(splitRows[0]?.category ?? "");
-          setOwnAccountId(splitRows[0]?.ownAccountId ?? "");
-          f.setKost1Id(splitRows[0]?.kost1Id ?? "");
-          f.setKost2Id(splitRows[0]?.kost2Id ?? "");
-          setSplitRows([]);
-        }}
-      />
-    </div>
   );
 }
 

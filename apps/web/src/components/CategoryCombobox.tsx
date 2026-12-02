@@ -34,6 +34,8 @@ export function CategoryCombobox({
   sortieren = true,
   ...control
 }: FieldControlProps & {
+  /** Zugänglicher Name ohne Feldnamen darüber, etwa in einer Zeile der Positionen */
+  label?: string;
   categories: CategoryChoice[];
   value: string;
   onChoose: (value: string) => void;

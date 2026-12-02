@@ -1,0 +1,269 @@
+import { averageRateLabel, formatDecimal, formatEuro, formatTaxRate, isCustomRate, type BasisPoints, type Cents } from "@haben/core";
+import { Icon } from "../../../components/Icon.tsx";
+import { VorsteuerAnteil, zeilenAnteil } from "../../../components/VorsteuerAnteil.tsx";
+import { averageRateConfirmed, pendingRates, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
+import { restPosition } from "./-beleg-positionen.ts";
+import type { Detail } from "./-beleg-vorschau.tsx";
+import type { DocumentFormState } from "./-beleg-zustand.ts";
+
+/*
+ * Summen der Positionen gegen den Beleg (#1975), wie auf einer Rechnung: je Satz Netto und Umsatzsteuer, darunter das
+ * Gesamt. Daneben, was auf dem Beleg steht: Die Steuer je Satz und das Gesamt lassen sich eintragen. Die Box darunter sagt,
+ * ob die Positionen das Gesamt ergeben; Buchen hält an, solange nicht.
+ */
+
+export function BelegSummen({ f, data }: { f: DocumentFormState; data: Detail }) {
+  const { saetze, readOnly } = f;
+  return (
+    <div className="beleg-summen">
+      <table className="summen-tabelle">
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="visually-hidden">Summe</span>
+            </th>
+            <th scope="col" className="num">
+              Positionen
+            </th>
+            <th scope="col" className="num">
+              laut Beleg
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {(saetze ?? []).map((s) => (
+            <SatzZeilen key={s.taxRate} f={f} satz={s} />
+          ))}
+          <GesamtZeile f={f} />
+        </tbody>
+      </table>
+      <RestBox f={f} />
+      {!readOnly && (
+        <p className="small muted" style={{ margin: 0 }}>
+          Gutschriften mit Minus eingeben.
+        </p>
+      )}
+      <AverageRateConfirmation f={f} issueText={data.issues.find((issue) => issue.feld === "averageTaxRateApplies")?.text} />
+      <InputTaxPreview f={f} />
+    </div>
+  );
+}
+
+const betrag = (f: DocumentFormState, cents: Cents) => (f.foreign ? `${formatDecimal(cents)} ${f.currencyCode}` : formatEuro(cents));
+
+function SatzZeilen({ f, satz }: { f: DocumentFormState; satz: { taxRate: BasisPoints; net: Cents; tax: Cents; berechnet: Cents } }) {
+  const { reverseCharge, steuerLautBeleg, setSteuerLautBeleg, setDirty, error } = f;
+  const rate = formatTaxRate(satz.taxRate);
+  const fehler = error(`steuer-${satz.taxRate}`);
+  return (
+    <>
+      <tr>
+        <th scope="row">Netto {rate}</th>
+        <td className="num">{betrag(f, satz.net)}</td>
+        <td />
+      </tr>
+      <tr>
+        <th scope="row">{reverseCharge ? `USt ${rate}, von dir geschuldet` : `USt ${rate}`}</th>
+        <td className="num">{betrag(f, satz.berechnet)}</td>
+        {reverseCharge ? (
+          <td />
+        ) : (
+          <td className="num">
+            <input
+              className="num summen-feld"
+              inputMode="decimal"
+              aria-label={`Umsatzsteuer ${rate} laut Beleg`}
+              value={steuerLautBeleg[satz.taxRate] ?? ""}
+              placeholder={formatDecimal(satz.berechnet)}
+              aria-invalid={fehler ? true : undefined}
+              aria-describedby={fehler ? `steuer-${satz.taxRate}-fehler` : undefined}
+              onChange={(e) => {
+                setSteuerLautBeleg((prev) => ({ ...prev, [satz.taxRate]: e.target.value }));
+                setDirty(true);
+              }}
+            />
+            {fehler && (
+              <span id={`steuer-${satz.taxRate}-fehler`} className="field-error">
+                {fehler}
+              </span>
+            )}
+          </td>
+        )}
+      </tr>
+    </>
+  );
+}
+
+function GesamtZeile({ f }: { f: DocumentFormState }) {
+  const { reverseCharge, gross, gesamt, setGesamt, setDirty, error, foreign, euroGross } = f;
+  // Ein Rest hält das Buchen an; der Fokus springt dann hierher, die Box darunter sagt warum
+  const fehler = error("gesamt") ?? error("rest");
+  return (
+    <tr className="summen-gesamt">
+      <th scope="row">{reverseCharge ? "Zu zahlen (netto)" : "Gesamt"}</th>
+      <td className="num">
+        {gross === null ? "–" : betrag(f, gross)}
+        {foreign && (
+          <div className="small muted" aria-live="polite">
+            {euroGross === null ? "in Euro erst mit Kurs" : `in Euro ${formatEuro(euroGross)}`}
+          </div>
+        )}
+      </td>
+      <td className="num">
+        <input
+          className="num summen-feld"
+          inputMode="decimal"
+          aria-label={`Gesamt laut Beleg${foreign ? ` in ${f.currencyCode}` : " in Euro"}`}
+          value={gesamt}
+          placeholder="–"
+          aria-invalid={fehler ? true : undefined}
+          aria-describedby={fehler ? "beleg-rest" : undefined}
+          onChange={(e) => {
+            setGesamt(e.target.value);
+            setDirty(true);
+          }}
+        />
+      </td>
+    </tr>
+  );
+}
+
+/** Ergebnis des Abgleichs: stimmt, Rest offen, zu viel verteilt oder kein Gesamt laut Beleg */
+function RestBox({ f }: { f: DocumentFormState }) {
+  const { rest, gesamt, readOnly, error, saetze } = f;
+  const fehler = error("gesamt");
+  if (fehler) {
+    return (
+      <p id="beleg-rest" className="field-error" style={{ margin: 0 }}>
+        {fehler}
+      </p>
+    );
+  }
+  if (!gesamt.trim()) {
+    return (
+      <div id="beleg-rest" className="banner banner-info" role="status">
+        <Icon name="info" size={16} />
+        <span>Ohne Gesamt vom Beleg prüft Haben nichts nach.</span>
+      </div>
+    );
+  }
+  if (rest === null || saetze === null) return null;
+  if (rest === 0) {
+    return (
+      <div id="beleg-rest" className="banner banner-ok" role="status">
+        <Icon name="check" size={16} />
+        <span>Stimmt mit dem Beleg</span>
+      </div>
+    );
+  }
+  return (
+    <div id="beleg-rest" className="banner" role="status">
+      <Icon name="alert" size={16} />
+      <span>
+        <strong>{rest > 0 ? `${betrag(f, rest)} nicht verteilt` : `${betrag(f, -rest)} zu viel verteilt`}</strong>
+        <br />
+        {error("rest") ? "Erst wenn die Positionen das Gesamt ergeben, bucht Haben." : "Beim Buchen hält Haben hier an."}
+      </span>
+      {rest > 0 && !readOnly && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            f.setPositionen((prev) => [...prev, restPosition(prev, 1900, rest, f.reverseCharge ? "netto" : f.basis)]);
+            f.setDirty(true);
+          }}
+        >
+          Rest als Position
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Vorschau der Vorsteuer mit Anteil je Satz; die Vorsteuer unbestätigter eigener Sätze steht als „Noch nicht abziehbar“ */
+function InputTaxPreview({ f }: { f: DocumentFormState }) {
+  const { vorsteuerBeleg, category, touch, setVorsteuerAnteil, vorsteuerAnteile, setVorsteuerAnteile, setDirty, parsed, foreign, euroRows } = f;
+  return (
+    <VorsteuerAnteil
+      {...vorsteuerBeleg}
+      // Ein Privatanteil steht als Position, nicht als Prozent am Beleg (#1975)
+      privateShare={0}
+      asset={category === "anlage"}
+      importVat={category === "einfuhrumsatzsteuer"}
+      onChange={touch(setVorsteuerAnteil)}
+      onRateChange={(rate, value) => {
+        setVorsteuerAnteile((prev) => ({ ...prev, [rate]: value }));
+        setDirty(true);
+      }}
+      pending={pendingRates({
+        booked: f.locked,
+        confirmed: isConfirmed(f),
+        reverseCharge: Boolean(f.reverseCharge),
+        date: taxRateDate(f),
+        rows: parsed.map((p) => ({ taxRate: p.taxRate, deductible: zeilenAnteil(f.vorsteuerBeleg, vorsteuerAnteile[p.taxRate] ?? "") > 0 })),
+      })}
+      rows={parsed.map((p, index) => ({
+        key: p.taxRate,
+        taxRate: p.taxRate,
+        vorsteuerAnteil: vorsteuerAnteile[p.taxRate] ?? "",
+        net: foreign ? (euroRows?.[index]?.net ?? null) : p.net,
+        tax: foreign ? (euroRows?.[index]?.tax ?? null) : p.tax,
+      }))}
+    />
+  );
+}
+
+/** Gilt der Haken § 24 dem eigenen Satz, der jetzt im Beleg steht? */
+const isConfirmed = (f: DocumentFormState) =>
+  averageRateConfirmed(
+    f.confirmedRate,
+    f.parsed.map((p) => p.taxRate),
+    taxRateDate(f),
+  );
+
+/**
+ * Braucht der Satz die Bestätigung § 24? Eigener Satz, kein § 13b und etwas abziehbar; an einem gebuchten Beleg nur, wenn er
+ * bestätigt gebucht ist (das Kästchen steht dann gesperrt mit Haken), nicht an einem vor dem Update gebuchten (pendingRates)
+ */
+const needsConfirmation = (f: DocumentFormState, rate: BasisPoints) =>
+  isCustomRate(rate, taxRateDate(f)) && !f.reverseCharge && zeilenAnteil(f.vorsteuerBeleg, f.vorsteuerAnteile[rate] ?? "") > 0 && (!f.locked || isConfirmed(f));
+
+/**
+ * Bestätigung zum eigenen Satz (#696): Nur der Durchschnittssatz eines Land- oder Forstwirts (§ 24 UStG) ist Vorsteuer.
+ * Erscheint, sobald ein eigener Satz gewählt ist und von ihm etwas abziehbar wäre; ohne Abzug (Kleinunternehmer) ist die
+ * Steuer ohnehin Aufwand. Ein Satz über 25 % ist ungültig: Das Kästchen ist dann rot und gesperrt.
+ */
+function AverageRateConfirmation({ f, issueText }: { f: DocumentFormState; issueText: string | undefined }) {
+  const { positionen, setConfirmedRate, touch } = f;
+  const averageTaxRateApplies = isConfirmed(f);
+  const custom = positionen.find((p) => isCustomRate(p.taxRate, taxRateDate(f)));
+  if (!custom || !needsConfirmation(f, custom.taxRate)) return null;
+  const invalid = taxRateFieldError(custom.taxRate);
+  const message = invalid ?? (averageTaxRateApplies ? undefined : issueText);
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          name="averageTaxRateApplies"
+          checked={averageTaxRateApplies && !invalid}
+          disabled={Boolean(invalid)}
+          aria-describedby={message ? "durchschnittssatz-fehler durchschnittssatz-hinweis" : "durchschnittssatz-hinweis"}
+          aria-invalid={message ? true : undefined}
+          onChange={(e) => touch(setConfirmedRate)(e.target.checked ? custom.taxRate : null)}
+        />
+        {averageRateLabel(custom.taxRate)}
+      </label>
+      {/* Über 25 % der Grund der Sperre, sonst der Hinweis „Vor dem Buchen“ vom letzten Speichern, solange das Kästchen leer ist */}
+      {message && (
+        <span id="durchschnittssatz-fehler" className="field-error">
+          {message}
+        </span>
+      )}
+      <span id="durchschnittssatz-hinweis" className="field-hint">
+        Ohne Haken bucht Haben den Beleg nicht. Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer: dort 0 % wählen und die Steuer im
+        Aufwand lassen.
+      </span>
+    </div>
+  );
+}

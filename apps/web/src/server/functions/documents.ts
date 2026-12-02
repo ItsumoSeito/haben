@@ -18,7 +18,6 @@ import {
   documentNavigation,
   dauerbelegName,
   extractedAt,
-  formularansicht,
   duplicateDocument,
   getDocument,
   supplierCategory,
@@ -99,10 +98,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
     const result = await getDocument(data);
     if (!result) throw notFound();
     const company = await loadCompany();
-    // Das Formular kennt noch Kategorie und Privatanteil am Beleg (#1975): die Positionen in dieser Form, sonst als Aufteilung
-    const ansicht = formularansicht(result.document, result.positionen, (category) => (category ? company.privateShares[category] : undefined));
     // Rohdaten der Auslesung bleiben auf dem Server
-    const { extraction, ...document } = ansicht.document;
+    const { extraction, ...document } = result.document;
     const [asset] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, data));
     const { cancellation, reentryId } = await documentCancellation(data);
     return {
@@ -141,7 +138,9 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       ohneVorsteuerabzug: company.ohneVorsteuerabzug,
       tageskurs: company.tageskurs,
       amounts: result.amounts,
-      splits: ansicht.splits,
+      // Positionen des Belegs (#1975), `parentId` als Platz (ab 1) der Ausgangsposition; bei festgeschriebenem Altbestand
+      // eine je Satz mit Kategorie und Konto des Belegs (positionenJeBeleg), sein Privatanteil steht dann am Beleg
+      positionen: result.positionen,
       // Je Hinweis das Feld, an dem er liegt: Die Seite klappt „Weitere Angaben“ dafür auf
       issues: result.document.lockedAt ? [] : pageBookingIssues(result.document, result.amounts, today(), result.positionen, company),
       // Andere Belege desselben Lieferanten mit derselben Rechnungsnummer: Hinweis auf eine mögliche Dublette (#1314)
