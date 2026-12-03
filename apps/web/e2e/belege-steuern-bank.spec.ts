@@ -24,6 +24,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
+import { pruefeDateiZumAbrufstichtag } from "./bank-datei-abruf.ts";
 import { bezahlungFeld, bezahlungWaehlen, kategorieFeld, nettoEintragen, positionsKarte } from "./beleg-positionen.ts";
 
 /**
