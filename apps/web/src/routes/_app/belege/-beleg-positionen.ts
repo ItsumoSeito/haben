@@ -25,6 +25,9 @@ export interface PositionState {
   category: ExpenseCategory | "";
   /** Eigenes Sachkonto (#270); leer = das Konto der Kategorie */
   ownAccountId: string;
+  /** Kostenstellen KOST1 und KOST2 (#313); leer = ohne */
+  kost1Id: string;
+  kost2Id: string;
   description: string;
   taxRate: BasisPoints;
   /** Text im Betragsfeld, brutto oder netto nach der Basis */
@@ -69,6 +72,8 @@ export function positionenAusDetail(
   positionen: readonly {
     category: string | null;
     ownAccountId: string | null;
+    kost1Id?: string | null;
+    kost2Id?: string | null;
     description: string;
     taxRate: BasisPoints;
     net: Cents;
@@ -89,6 +94,8 @@ export function positionenAusDetail(
       key: keys[i]!,
       category: (p.category ?? "") as ExpenseCategory | "",
       ownAccountId: p.ownAccountId ?? "",
+      kost1Id: p.kost1Id ?? "",
+      kost2Id: p.kost2Id ?? "",
       description: p.description,
       taxRate: p.taxRate,
       betrag,
@@ -116,13 +123,15 @@ export function wechsleBasis(positionen: PositionState[], basis: Basis): Positio
   return positionen.map((p) => (p.net === null ? p : { ...p, betrag: betragText(p.net, p.taxRate, basis) }));
 }
 
-/** Leere Position; Kategorie, Konto und Satz der letzten Position, die kein Privatanteil ist */
+/** Leere Position; Kategorie, Konto, Kostenstellen und Satz der letzten Position, die kein Privatanteil ist */
 export function neuePosition(positionen: readonly PositionState[], satz: BasisPoints, betrag = ""): PositionState {
   const vorige = positionen.findLast((p) => !istAnteil(p));
   return {
     key: nextPositionKey(),
     category: vorige?.category ?? "",
     ownAccountId: vorige?.ownAccountId ?? "",
+    kost1Id: vorige?.kost1Id ?? "",
+    kost2Id: vorige?.kost2Id ?? "",
     description: "",
     taxRate: vorige?.taxRate ?? satz,
     betrag,
@@ -209,6 +218,8 @@ export function positionenFuerSpeichern(positionen: readonly PositionState[]) {
   return zaehlen.map((p) => ({
     category: (p.category || null) as ExpenseCategory | null,
     ownAccountId: p.ownAccountId || null,
+    kost1Id: p.kost1Id || null,
+    kost2Id: p.kost2Id || null,
     taxRate: p.taxRate,
     net: p.net ?? 0,
     tax: p.tax,

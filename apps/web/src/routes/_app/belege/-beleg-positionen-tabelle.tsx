@@ -1,9 +1,10 @@
-import { formatTaxRate, isCustomRate } from "@haben/core";
+import { formatTaxRate, isCustomRate, PRIVATENTNAHME } from "@haben/core";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { CategoryCombobox } from "../../../components/CategoryCombobox.tsx";
 import { EigenesKontoWahl, passendesKonto } from "../../../components/EigenesKontoWahl.tsx";
 import { Icon } from "../../../components/Icon.tsx";
+import { KostenstelleWahl } from "../../../components/KostenstelleWahl.tsx";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 import { PositionGriff } from "../../../components/PositionGriff.tsx";
 import { Segmented } from "../../../components/Segmented.tsx";
@@ -118,6 +119,9 @@ function entfernenUndFokus(f: DocumentFormState, weg: (p: PositionState) => bool
   knopf?.focus();
 }
 
+/** Einfuhrumsatzsteuer und Entnahme tragen keine Kostenstelle (wie DocumentSplits vor #1975) */
+const ohneKostenstelle = (category: string) => category === "einfuhrumsatzsteuer" || category === PRIVATENTNAHME;
+
 /** Ein Privatanteil gehört zum Block der Position davor */
 const anteilFolgt = (list: PositionState[], i: number) => istAnteil(list[i]!);
 
@@ -205,7 +209,12 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
             categories={data.categories}
             value={p.category}
             onChoose={(next) =>
-              updatePosition(p.key, { category: next as PositionState["category"], ownAccountId: passendesKonto(data.ownAccounts, next, p.ownAccountId) })
+              updatePosition(p.key, {
+                category: next as PositionState["category"],
+                ownAccountId: passendesKonto(data.ownAccounts, next, p.ownAccountId),
+                // Einfuhrumsatzsteuer ist kein Aufwand, eine Entnahme keiner des Betriebs: ohne Kostenstelle (#313)
+                ...(ohneKostenstelle(next) ? { kost1Id: "", kost2Id: "" } : {}),
+              })
             }
           />
         </div>
@@ -264,6 +273,14 @@ function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; d
         value={p.ownAccountId}
         onChange={(id) => updatePosition(p.key, { ownAccountId: id })}
       />
+      {p.category !== "" && !ohneKostenstelle(p.category) && (
+        <KostenstelleWahl
+          kostenstellen={data.kostenstellen}
+          value={p.kost1Id}
+          label={`Kostenstelle Position ${nummer}`}
+          onChange={(kost1Id) => updatePosition(p.key, { kost1Id })}
+        />
+      )}
       {(kategorie.meldung || betrag.meldung) && (
         <div className="position-meldungen">
           {[kategorie, betrag].map(

@@ -313,7 +313,7 @@ Unter **Einstellungen › Eigene Konten › Kostenstellen** legst du Kennung und
 Kennung hat 1 bis 36 Zeichen (`A–Z`, `0–9`, Unterstrich, Leerzeichen; [DATEV-Buchungsstapel, Felder 37 und 38](https://developer.datev.de/de/file-format/details/datev-format/format-description/booking-batch)) und bleibt fest. Den Namen kannst du ändern. Archivierte Kostenstellen bleiben in
 alten Buchungen sichtbar und stehen für neue Zuordnungen nicht mehr zur Auswahl.
 
-Wähle die Kostenstelle am Eingangsbeleg, je Aufteilungszeile oder an der Anlage. So können zwei Positionen mit demselben
+Wähle die Kostenstelle am Eingangsbeleg unter jeder Position (eine neue Position übernimmt die der vorigen) oder an der Anlage. So können zwei Positionen mit demselben
 Sachkonto auf verschiedene Fahrzeuge entfallen. Haben verteilt die ausgewiesene Vorsteuer anteilig auf die Zeilen.
 Bei einer Rechnung über 119 € mit 19 % Vorsteuer ergeben 60 € und 40 € netto zwei Bruttoteile von 71,40 € und 47,60 €.
 Eine Teilzahlung mindert den offenen Posten um den gezahlten Betrag. Eine Gegenbuchung übernimmt die Kennungen ihrer ursprünglichen Buchung.

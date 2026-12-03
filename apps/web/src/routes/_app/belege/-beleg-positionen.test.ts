@@ -124,4 +124,11 @@ describe("Positionen des Belegformulars (#1975)", () => {
     const [a, b] = positionenAusDetail(gespeichert.slice(0, 2), false, "netto");
     expect(positionenFuerSpeichern([{ ...a!, ownAccountId: "konto-a" }, b!]).map((x) => x.ownAccountId)).toEqual(["konto-a", null]);
   });
+
+  it("Kostenstellen je Position: geladen, an die neue Position weitergegeben und gespeichert (#313)", () => {
+    const [a] = positionenAusDetail([{ ...gespeichert[0]!, kost1Id: "kst-1" }], false, "brutto");
+    expect(a).toMatchObject({ kost1Id: "kst-1", kost2Id: "" });
+    expect(neuePosition([a!], 1900)).toMatchObject({ kost1Id: "kst-1" });
+    expect(positionenFuerSpeichern([a!]).map((p) => [p.kost1Id, p.kost2Id])).toEqual([["kst-1", null]]);
+  });
 });

@@ -1401,6 +1401,49 @@ test("Vorgabe „Ohne Vorsteuerabzug“: der Beleg folgt ihr und weicht gespeich
   await expect(firma.getByRole("status")).toContainText("Firmendaten gespeichert.");
 });
 
+test("Kostenstelle je Position: wählbar, an die neue Position weitergegeben, gespeichert (#313, #1975)", async ({ browser }) => {
+  const sql = postgres(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'e2e-kostenstelle', true)`;
+      await tx`insert into cost_centers (dimension, code, name, created_by) values ('kost1', '210', 'Vertrieb E2E', 'e2e-kostenstelle')`;
+    });
+  } finally {
+    await sql.end();
+  }
+  await go("/belege");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles([{ name: "kostenstelle.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Bürohaus Nord GmbH") }]);
+  await expect(page.getByText("kostenstelle.jpg: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /kostenstelle\.jpg/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await page.waitForLoadState("networkidle");
+  // Ohne Kategorie keine Wahl; mit Kategorie „Kostenstelle Position 1“
+  await expect(page.getByLabel("Kostenstelle Position 1")).toHaveCount(0);
+  await waehleKategorie(kategorieFeld(page, 1), "buero");
+  await page.getByLabel("Kostenstelle Position 1").selectOption({ label: "210 · Vertrieb E2E" });
+  await nettoEintragen(page, "50,00");
+  // Die neue Position übernimmt die Kostenstelle der vorigen
+  await positionHinzufuegen(page);
+  await expect(page.getByLabel("Kostenstelle Position 2")).toHaveValue(/.+/);
+  await page.getByLabel("Kostenstelle Position 2").selectOption({ label: "Ohne Kostenstelle" });
+  await nettoEintragen(page, "20,00", 2);
+  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  expect((await gespeichert).ok()).toBe(true);
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByLabel("Kostenstelle Position 1")).toHaveValue(/.+/);
+  await expect(page.getByLabel("Kostenstelle Position 2")).toHaveValue("");
+  // Nicht buchen: die folgenden Tests zählen die Belege und Auswertungen
+  await belegLoeschen(page);
+  await page.waitForURL(/\/belege(?:\/[0-9a-f-]{36})?$/);
+});
+
 test("Eigene Konten: anlegen, je Position wählen, buchen, archivieren (#270)", async ({ browser }) => {
   await go("/einstellungen?bereich=konten");
   const karte = page.getByRole("region", { name: "Eigene Konten", exact: true });
