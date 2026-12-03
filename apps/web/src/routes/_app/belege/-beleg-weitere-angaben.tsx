@@ -37,9 +37,6 @@ export function BelegWeitereAngaben({ f, data }: { f: DocumentFormState; data: D
       kurz={weitereAngabenKurz({
         currency,
         ustId: supplierUstId,
-        dueDate: "",
-        serviceFrom: "",
-        serviceTo: "",
         note,
         teilleistungen: teilleistungen && teilleistungen13b,
       })}

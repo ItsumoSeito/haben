@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { Icon } from "../../../components/Icon.tsx";
 import { VorsteuerAnteil, zeilenAnteil } from "../../../components/VorsteuerAnteil.tsx";
 import { averageRateConfirmed, pendingRates, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
-import { restPosition } from "./-beleg-positionen.ts";
+import { restPosition, restSteuerAusgleich, saetzeDerPositionen } from "./-beleg-positionen.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import type { DocumentFormState } from "./-beleg-zustand.ts";
 
@@ -100,6 +100,7 @@ function SatzZeilen({ f, data, satz }: { f: DocumentFormState; data: Detail; sat
               aria-invalid={fehler ? true : undefined}
               aria-describedby={beschreibung(fehler ? `steuer-${satz.taxRate}-fehler` : undefined, istAusgelesen(f, data, satz.taxRate))}
               onChange={(e) => {
+                f.steuerGehalten.current.delete(satz.taxRate);
                 setSteuerLautBeleg((prev) => ({ ...prev, [satz.taxRate]: e.target.value }));
                 setDirty(true);
               }}
@@ -192,8 +193,18 @@ function RestBox({ f }: { f: DocumentFormState }) {
           className="btn btn-sm"
           onClick={() => {
             const fest = (taxRate: number) => Boolean(f.reverseCharge) || Boolean(f.steuerLautBeleg[taxRate]?.trim());
-            const neu = restPosition(f.positionen, 1900, rest, f.reverseCharge ? "netto" : f.basis, fest);
-            flushSync(() => f.setPositionen((prev) => [...prev, neu]));
+            const basis = f.reverseCharge ? "netto" : f.basis;
+            const neu = restPosition(f.positionen, 1900, rest, basis, fest);
+            // Geht der Rest netto nicht auf den Cent auf, hält Haben die Steuer des Satzes so fest, dass er aufgeht
+            const ausgleich = fest(neu.taxRate) ? 0 : restSteuerAusgleich(f.positionen, neu, rest, f.steuerLautBeleg, basis);
+            const satz = saetzeDerPositionen([...f.positionen, neu], f.steuerLautBeleg, basis)?.find((s) => s.taxRate === neu.taxRate);
+            flushSync(() => {
+              f.setPositionen((prev) => [...prev, neu]);
+              if (ausgleich !== 0 && satz) {
+                f.steuerGehalten.current.add(neu.taxRate);
+                f.setSteuerLautBeleg((prev) => ({ ...prev, [neu.taxRate]: formatDecimal(satz.tax + ausgleich) }));
+              }
+            });
             f.setDirty(true);
             // Der Knopf verschwindet mit dem Rest; der Fokus geht in den Betrag der neuen Position (WCAG 2.4.3)
             document.getElementById(`position-betrag-${neu.key}`)?.focus();

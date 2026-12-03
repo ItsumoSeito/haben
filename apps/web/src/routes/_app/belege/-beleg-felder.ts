@@ -1,10 +1,10 @@
 import { formatDecimal, formatExchangeRate, taxOf, type AssetKind, type AssetMethod, type BasisPoints, type SelfAssessedTax } from "@haben/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatVorsteuerAnteil } from "../../../components/VorsteuerAnteil.tsx";
 import { inWeitereAngaben } from "../../../components/WeitereAngaben.tsx";
 import { confirmedRateOnLoad, taxRateDate } from "../../../lib/tax-rate-field.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
-import { type Basis, neuePosition, type PositionState, positionenAusDetail, type SteuerLautBeleg } from "./-beleg-positionen.ts";
+import { abweichendeSteuer, type Basis, neuePosition, type PositionState, positionenAusDetail, type SteuerLautBeleg } from "./-beleg-positionen.ts";
 
 // Eingabestand des Belegformulars: Felder und Positionen (useDocumentForm in -beleg-zustand.ts)
 
@@ -129,21 +129,22 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
   const fremd = doc.currency !== "EUR";
   const [basis, setBasis] = useState<Basis>(doc.reverseCharge ? "netto" : "brutto");
   const [positionen, setPositionen] = useState<PositionState[]>(() => {
-    const geladen = positionenAusDetail(data.positionen, fremd, basis);
+    const geladen = positionenAusDetail(data.positionen, amounts, fremd, basis);
     return geladen.length > 0 ? geladen : [neuePosition([], 1900)];
   });
   // Steuer laut Beleg je Satz: ausgelesen (KI, E-Rechnung) steht sie da, wie sie auf dem Beleg steht; von Hand erfasst nur,
   // wo sie von der gerechneten abweicht, sonst folgt sie dem Netto der Positionen. Bei § 13b rechnet Haben sie immer
   const ausBeleg = doc.extractedBy !== null && doc.extractedBy !== "manuell";
   const [steuerLautBeleg, setSteuerLautBeleg] = useState<SteuerLautBeleg>(() =>
-    Object.fromEntries(
-      amounts.flatMap((a) => {
-        const net = fremd ? (a.originalNet ?? 0) : a.net;
-        const tax = fremd ? (a.originalTax ?? 0) : a.tax;
-        return !doc.reverseCharge && (ausBeleg || tax !== taxOf(net, a.taxRate)) ? [[a.taxRate, formatDecimal(tax)]] : [];
-      }),
-    ),
+    doc.reverseCharge
+      ? {}
+      : Object.fromEntries(
+          abweichendeSteuer(data.positionen, amounts, fremd, ausBeleg).map((a) => [a.taxRate, formatDecimal((fremd ? a.originalTax : a.tax) ?? 0)]),
+        ),
   );
+  // Sätze, deren Steuer laut Beleg Haben selbst festhielt (Umschalten brutto ↔ netto, Rest als Position netto): Ändert
+  // sich danach ein Betrag des Satzes, rechnet Haben sie wieder (updatePosition); eine eingetippte Steuer bleibt
+  const steuerGehalten = useRef(new Set<BasisPoints>());
   // Vorsteueranteil je Satz (§ 15 Abs. 4 UStG); leer erbt den Anteil des Belegs
   const [vorsteuerAnteile, setVorsteuerAnteile] = useState<Record<number, string>>(() =>
     Object.fromEntries(amounts.map((a) => [a.taxRate, formatVorsteuerAnteil(a.vorsteuerAnteil)])),
@@ -162,6 +163,7 @@ export function useDocumentRows(data: Detail, calculateInitialTax: boolean) {
     setPositionen,
     steuerLautBeleg,
     setSteuerLautBeleg,
+    steuerGehalten,
     vorsteuerAnteile,
     setVorsteuerAnteile,
     gesamt,

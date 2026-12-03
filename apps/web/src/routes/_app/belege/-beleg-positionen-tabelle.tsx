@@ -186,7 +186,7 @@ function zelle(f: DocumentFormState, key: number, feld: "kategorie" | "betrag" |
 }
 
 function PositionsZeile({ f, data, p, nummer, griff }: { f: DocumentFormState; data: Detail; p: PositionState; nummer: number; griff: ReactNode }) {
-  const { updatePosition, positionen, setPositionen, setDirty, basis, reverseCharge, foreign, currencyCode, readOnly } = f;
+  const { updatePosition, positionen, basis, reverseCharge, foreign, currencyCode, readOnly } = f;
   const betrieblich = positionen.filter((x) => !istAnteil(x)).length;
   const kategorie = zelle(f, p.key, "kategorie");
   const betrag = zelle(f, p.key, "betrag");

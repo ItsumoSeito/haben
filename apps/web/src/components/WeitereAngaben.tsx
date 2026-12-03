@@ -1,14 +1,10 @@
 import { mehrereTeilleistungsmonate, normalizeUstId, ustIdAufbauProblem, ustIdProblem } from "@haben/core";
 import type { ReactNode } from "react";
-import { formatDate } from "../lib/format.ts";
 import type { BookingIssue } from "../server/modules/belege/index.ts";
 
 export interface WeitereAngabenWerte {
   currency: string;
   ustId: string;
-  dueDate: string;
-  serviceFrom: string;
-  serviceTo: string;
   note: string;
   /** Häkchen „Teilleistungen je Monat“ (#2182), nur wenn es gilt */
   teilleistungen?: boolean;
@@ -56,19 +52,9 @@ export const teilleistungenWaehlbar = (reverseCharge: string | null, serviceFrom
 
 /** Was in „Weitere Angaben“ gesetzt ist, für die Überschrift des zugeklappten Bereichs: „EUR · fällig 30.11.2026“ */
 export function weitereAngabenKurz(werte: WeitereAngabenWerte): string {
-  const leistung =
-    werte.serviceFrom && werte.serviceTo
-      ? `Leistung ${formatDate(werte.serviceFrom)} bis ${formatDate(werte.serviceTo)}`
-      : werte.serviceFrom
-        ? `Leistung ab ${formatDate(werte.serviceFrom)}`
-        : werte.serviceTo
-          ? `Leistung bis ${formatDate(werte.serviceTo)}`
-          : "";
   return [
     werte.currency.trim().toUpperCase(),
     werte.ustId.trim() && `USt-IdNr. ${werte.ustId.trim()}`,
-    werte.dueDate && `fällig ${formatDate(werte.dueDate)}`,
-    leistung,
     werte.teilleistungen && "Teilleistungen je Monat",
     werte.note.trim() && "Notiz",
   ]

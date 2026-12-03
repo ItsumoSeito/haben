@@ -10,13 +10,12 @@ export interface CategoryChoice {
 }
 
 /**
- * Felder der Suche (#1438): erst die Bezeichnung, damit ein genauer Name vor Treffern über die Gruppe steht („Bewirtung“
- * vor „Werbung“, deren Gruppe „Werbung und Bewirtung“ heißt), dann die Nummer des Kontos aus dem Label „6805 · Telefon“, dann
- * die Gruppe. Ein Label ohne Nummer („Erlöse“) bleibt, wie es ist.
+ * Felder der Suche (#1438): erst die Bezeichnung mit der Nummer des Kontos dahinter („Telefon (6805)“), so steht ein genauer
+ * Name vor Treffern über die Gruppe („Bewirtung“ vor „Werbung“, deren Gruppe „Werbung und Bewirtung“ heißt) und der
+ * angezeigte Text findet seinen Eintrag wieder; dann die Gruppe
  */
 export function kategorieSuchfelder(label: string, gruppe: string): string[] {
-  const i = label.indexOf(" · ");
-  return i < 0 ? [label, gruppe] : [label.slice(i + 3), label.slice(0, i), gruppe];
+  return [label, gruppe];
 }
 
 /**

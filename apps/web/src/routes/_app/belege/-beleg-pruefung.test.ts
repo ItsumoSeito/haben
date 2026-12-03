@@ -50,6 +50,7 @@ describe("Belegformular mit Positionen (#1975)", () => {
       { category: "telefon", ownAccountId: null, description: "Tarif Business M", taxRate: 1900, net: 2_940, tax: 559, originalNet: null },
       { category: null, ownAccountId: null, description: "Datenoption 10 GB", taxRate: 1900, net: 832, tax: 158, originalNet: null },
     ],
+    [],
     false,
     "brutto",
   );
@@ -87,5 +88,57 @@ describe("Belegformular mit Positionen (#1975)", () => {
     expect(documentFigures(felder, zeilen(""), data, false).rest).toBeNull();
     const z = zeilen("45,9x");
     expect(documentFieldErrors(felder, z, documentFigures(felder, z, data, false)).gesamt).not.toBeNull();
+  });
+
+  it("eine Steuer laut Beleg zu einem Satz ohne Position hält nichts an, ihr Feld ist weg (Review #2463)", () => {
+    const z = zeilen("45,90", { 700: "1,2x" });
+    const zahlen = documentFigures(felder, z, data, false);
+    expect(zahlen.saetze).not.toBeNull();
+    expect(documentFieldErrors(felder, z, zahlen)["steuer-700"]).toBeUndefined();
+    expect(documentInput(felder, z, zahlen).amounts.map((a) => a.taxRate)).toEqual([1900]);
+  });
+
+  it("festgeschrieben gilt die gebuchte Steuer je Satz, nicht die neu gerechnete (Review #2463)", () => {
+    const gebucht = { ...data, document: { ...data.document, currency: "EUR" }, amounts: [{ taxRate: 1900, net: 3_772, tax: 716 }] } as unknown as Detail;
+    const [satz] = documentFigures(felder, zeilen(""), gebucht, true).saetze!;
+    expect(satz).toMatchObject({ tax: 716, berechnet: 716 });
+  });
+});
+
+// Gegenprobe aus dem Review #2463: Bei § 13b bucht Haben die gerechnete Steuer, auch wenn noch eine Steuer laut Beleg im
+// Formular steht; in Fremdwährung rechnet sie der Server
+describe("§ 13b: die Steuer rechnet Haben", () => {
+  const felder = (currency: string) =>
+    ({
+      ...{ supplierName: "Cloud Ltd.", supplierUstId: "", supplierContactId: null, invoiceNumber: "A-1", note: "" },
+      ...{ documentDate: "2026-11-04", dueDate: "", serviceFrom: "", serviceTo: "", currency, reverseCharge: "drittland" },
+      ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
+      ...{ exchangeRate: currency === "EUR" ? "" : "1,1", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+    }) as unknown as DocumentFields;
+  const data = { document: { vorsteuerAbzug: true }, privatanteilAmBeleg: false, kleinunternehmer: false, ohneVorsteuerabzug: false } as unknown as Detail;
+  const zeilen = (fremd: boolean) =>
+    ({
+      positionen: positionenAusDetail(
+        [{ category: "software", ownAccountId: null, description: "Lizenz", taxRate: 1900, net: 12_345, tax: 0, originalNet: 12_345 }],
+        [],
+        fremd,
+        "netto",
+      ),
+      steuerLautBeleg: { 1900: "5,00" },
+      vorsteuerAnteile: {},
+      gesamt: "",
+      basis: "netto",
+    }) as unknown as DocumentRows;
+
+  it("Euro: gerechnete Steuer statt der stehen gebliebenen laut Beleg", () => {
+    const f = felder("EUR");
+    const z = zeilen(false);
+    expect(documentInput(f, z, documentFigures(f, z, data, false)).amounts[0]).toMatchObject({ net: 12_345, tax: 2_346 });
+  });
+
+  it("Fremdwährung: keine Steuer laut Beleg, der Server rechnet sie", () => {
+    const f = felder("USD");
+    const z = zeilen(true);
+    expect(documentInput(f, z, documentFigures(f, z, data, false)).amounts[0]).toMatchObject({ originalNet: 12_345, originalTax: null });
   });
 });

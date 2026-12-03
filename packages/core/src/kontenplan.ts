@@ -328,7 +328,7 @@ export type Aufwandskategorie = {
 }[ExpenseCategory];
 
 /**
- * Anzeige einer Ausgabekategorie mit der Nummer ihres Kontos im Kontenrahmen der Firma („6805 · Telefon“, #1438), nur für die
+ * Anzeige einer Ausgabekategorie mit der Nummer ihres Kontos im Kontenrahmen der Firma („Telefon (6805)“, #1438), nur für die
  * Oberfläche: Buchungstexte, Exporte und gespeicherte Werte bleiben bei der Bezeichnung. Unbekannte Werte (etwa aus einem Import)
  * erscheinen unverändert, das Anlagegut ohne Nummer.
  */

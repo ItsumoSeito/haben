@@ -12,7 +12,7 @@ import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { saveDocument } from "../../../server/functions/documents.ts";
 import { type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
 import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN } from "./-beleg-pruefung.ts";
-import { aenderePosition, type Basis, type PositionState, saetzeDerPositionen, wechsleBasis } from "./-beleg-positionen.ts";
+import { aenderePosition, aenderePositionen, type Basis, beruehrteSaetze, type PositionState, saetzeDerPositionen, wechsleBasis } from "./-beleg-positionen.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 
 /** Zustand, Prüfung und Speichern des Belegformulars; Buchen, Löschen und die Knöpfe stehen in DocumentForm */
@@ -152,12 +152,20 @@ function documentActions(fields: DocumentFields, rowState: DocumentRows, supplie
     const nachher = saetzeDerPositionen(umgeschaltet, steuerLautBeleg, next);
     const halten = (vorher ?? []).filter((s) => !steuerLautBeleg[s.taxRate]?.trim() && nachher?.find((n) => n.taxRate === s.taxRate)?.tax !== s.tax);
     if (halten.length > 0) setSteuerLautBeleg((prev) => ({ ...prev, ...Object.fromEntries(halten.map((s) => [s.taxRate, formatDecimal(s.tax)])) }));
+    for (const s of halten) rowState.steuerGehalten.current.add(s.taxRate);
     setPositionen(umgeschaltet);
     setBasis(next);
   }
 
   function updatePosition(key: number, patch: Partial<Omit<PositionState, "key">>) {
-    setPositionen((prev) => prev.map((p) => (p.key === key ? aenderePosition(p, patch, basis) : p)));
+    const { positionen, setSteuerLautBeleg, steuerGehalten } = rowState;
+    setPositionen((prev) => aenderePositionen(prev, key, patch, basis));
+    // Eine beim Umschalten festgehaltene Steuer folgt wieder den Beträgen, sobald sich einer ihres Satzes ändert
+    const frei = beruehrteSaetze(
+      positionen.find((p) => p.key === key),
+      patch,
+    ).filter((satz) => steuerGehalten.current.delete(satz));
+    if (frei.length > 0) setSteuerLautBeleg((prev) => Object.fromEntries(Object.entries(prev).filter(([satz]) => !frei.includes(Number(satz)))));
     setDirty(true);
   }
 

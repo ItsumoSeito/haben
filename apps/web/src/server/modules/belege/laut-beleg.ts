@@ -1,4 +1,5 @@
-import type { BasisPoints, Cents } from "@haben/core";
+import { inCents, type BasisPoints, type Cents } from "@haben/core";
+import { z } from "zod";
 
 /*
  * Was die Auslesung (KI, ZUGFeRD, XRechnung) als Werte „laut Beleg“ gelesen hat (#1975): das Gesamt und die Steuer je Satz,
@@ -19,12 +20,17 @@ export function lautBelegAus(felder: { amounts: readonly { taxRate: BasisPoints;
   return { gesamt: felder.statedGross ?? null, steuer: Object.fromEntries(felder.amounts.map((a) => [a.taxRate, a.tax])) };
 }
 
+/** So steht es in `documents.extraction`; die Sätze als Schlüssel sind Text, Unlesbares je Satz fällt weg */
+const betrag = inCents(z.int());
+const gespeichert = z.object({ gesamt: betrag.nullable(), steuer: z.record(z.string(), z.unknown()) });
+
 /** Aus `documents.extraction` gelesen; null bei Belegen ohne Auslesung oder aus der Zeit davor */
 export function lautBelegGelesen(extraction: Record<string, unknown> | null): AusgelesenLautBeleg | null {
-  const wert = extraction?.[LAUT_BELEG];
-  if (!wert || typeof wert !== "object") return null;
-  const { gesamt, steuer } = wert as { gesamt?: unknown; steuer?: unknown };
-  if (!(gesamt === null || Number.isInteger(gesamt)) || !steuer || typeof steuer !== "object") return null;
-  const saetze = Object.entries(steuer as Record<string, unknown>).filter(([satz, tax]) => Number.isInteger(Number(satz)) && Number.isInteger(tax));
-  return { gesamt: gesamt as Cents | null, steuer: Object.fromEntries(saetze.map(([satz, tax]) => [Number(satz), tax as Cents])) };
+  const gelesen = gespeichert.safeParse(extraction?.[LAUT_BELEG]);
+  if (!gelesen.success) return null;
+  const steuer = Object.entries(gelesen.data.steuer).flatMap(([satz, tax]) => {
+    const wert = betrag.safeParse(tax);
+    return /^\d+$/.test(satz) && wert.success ? [[Number(satz), wert.data] as const] : [];
+  });
+  return { gesamt: gelesen.data.gesamt, steuer: Object.fromEntries(steuer) };
 }
